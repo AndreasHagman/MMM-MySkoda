@@ -3,7 +3,7 @@
 A [MagicMirror²](https://magicmirror.builders) module for the **official [MyŠkoda Public API](https://public.api.connect.skoda-auto.cz/docs)**.
 
 - **Status view** (all cars): range and fuel level, locked/unlocked, open doors/windows/trunk/bonnet/sunroof, lights, parking heater / air conditioning / ventilation state, window heating, odometer, parking position, and battery/charging for EVs and plug-in hybrids. A section appears only when your car reports that data.
-- **Touch controls** (`mode: "touch"`): a compact strip to start and stop the **parking heater**, with a duration and *Heating / Ventilation*. In touch mode the whole module is folded into **one round button** showing your car. A green dot means the heater is running, and an orange or red dot means there is a warning. Tap it to see the status and the controls. It folds away again after a minute without use. Cars without a heater get air conditioning or ventilation instead, if they support it.
+- **Touch controls** (`mode: "touch"`): a compact strip to start and stop the **parking heater**, with a duration and *Heating / Ventilation*. In touch mode the whole module is folded into **one round button** showing your car. A green dot means the heater is running, and an orange or red dot means there is a warning. Tap it to open the status and the controls as a **card in the middle of the screen**, made for a 10" touch tablet. It works like the MMM-Spotify-Sonos overlay. Tap outside the card or on × to close it. It also closes after a minute without use. Cars without a heater get air conditioning or ventilation instead, if they support it.
 - **Display mode** (`mode: "display"`): the same status view, read-only, for mirrors without a touch screen.
 
 The module reads the car's `operations` list from the API and only offers controls the car supports. It never sends parameters the car hasn't listed.
@@ -71,7 +71,7 @@ Plain strings also work, but then the key and S-PIN are visible to anything that
 | `width` | `420` | Module width: a number in px, or any CSS width. The layout is a two-column tile grid for a tablet column. |
 | `collapsed` | `true` | Touch mode: show only the car button until it is tapped. Set to `false` to always show everything. (Old name `controlsCollapsed` still works.) |
 | `autoClose` | `60000` | Milliseconds without a tap before the module folds back to the button. `0` = never. (Old name `controlsAutoClose` still works.) |
-| `pinLock` | `false` | `true` = tapping the car button first shows a **number pad**. The panel opens only after the right PIN, so visitors can't start the heater and drain the battery. The PIN is checked on the server, never in the browser. After 5 wrong tries the pad is locked for 5 minutes. |
+| `pinLock` | `false` | `true` = tapping the car button first shows a **number pad**, centred on the screen. The panel opens only after the right PIN, so visitors can't start the heater and drain the battery. The PIN is checked on the server, never in the browser. After 5 wrong tries the pad is locked for 5 minutes. |
 | `pinCode` | – | PIN for the number pad (4–8 digits). If it is not set, the **S-PIN** is used. Prefer a secret: `pinCode: "${SECRET_SKODA_PANEL_PIN}"`. |
 | `toggleImage` | `null` | Image for that button, e.g. a logo you put at `modules/MMM-MySkoda/my-logo.png`. Default: Škoda's render of your car. |
 | `sections` | `["fuel","locks","climate","odometer","position","charging"]` | Which status sections to show, and in what order. |

@@ -515,3 +515,53 @@
   20%, 60% { transform: translateX(-8px); }
   40%, 80% { transform: translateX(8px); }
 }
+
+/* ---------- centred modal (same pattern as MMM-Spotify-Sonos) ---------- */
+
+.myskoda-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10010;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 75%);
+}
+
+.myskoda-sheet {
+  width: min(560px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 18px;
+  border-radius: 16px;
+  border: 1px solid rgb(255 255 255 / 8%);
+  background: rgb(18 18 18 / 97%);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 50%);
+  color: #fff;
+}
+
+.myskoda-sheet:has(.myskoda-pinpad) {
+  width: auto;
+  padding: 8px;
+}
+
+.myskoda-sheet .myskoda-view {
+  width: 100%;
+}
+
+.myskoda-sheet .myskoda-pinpad {
+  border: none;
+  background: transparent;
+}
+
+.myskoda-sheet .myskoda-render {
+  width: 88px;
+}
+
+.myskoda-sheet .myskoda-name {
+  font-size: 22px;
+}
+
+.myskoda-close {
+  margin-left: 4px;
+}

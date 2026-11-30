@@ -86,5 +86,6 @@
   "PIN_LOCKED": "Too many wrong tries. Try again after {time}.",
   "PIN_CANCEL": "Cancel",
   "PIN_DELETE": "Delete",
-  "ERROR_CONFIG_PIN": "pinLock is on, but no valid PIN is set (spin or pinCode, 4–8 digits)."
+  "ERROR_CONFIG_PIN": "pinLock is on, but no valid PIN is set (spin or pinCode, 4–8 digits).",
+  "CLOSE": "Close"
 }

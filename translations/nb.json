@@ -86,5 +86,6 @@
   "PIN_LOCKED": "For mange feil. Prøv igjen etter {time}.",
   "PIN_CANCEL": "Avbryt",
   "PIN_DELETE": "Slett",
-  "ERROR_CONFIG_PIN": "pinLock er på, men ingen gyldig PIN er satt (spin eller pinCode, 4–8 siffer)."
+  "ERROR_CONFIG_PIN": "pinLock er på, men ingen gyldig PIN er satt (spin eller pinCode, 4–8 siffer).",
+  "CLOSE": "Lukk"
 }

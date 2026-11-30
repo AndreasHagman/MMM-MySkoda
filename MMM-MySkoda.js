@@ -44,6 +44,8 @@ Module.register("MMM-MySkoda", {
     this.pinEntry = null; // digits typed so far; null = number pad hidden
     this.pinMessage = null; // { key, vars } after a wrong PIN
     this.pinRequestId = null;
+    this._overlayEl = null; // centred modal, appended to <body>
+    this._inModal = false;
     this.sendSocketNotification("MYSKODA_CONFIG", { identifier: this.identifier, config: this.config });
   },
 
@@ -83,6 +85,7 @@ Module.register("MMM-MySkoda", {
 
   suspend() {
     this._stopTick();
+    this._syncOverlay(null);
   },
 
   resume() {
@@ -92,32 +95,87 @@ Module.register("MMM-MySkoda", {
 
   // ------------------------------------------------------------------ DOM
 
+  /**
+   * Touch mode (collapsible): the module itself is only the car button; the PIN
+   * pad and the full panel open as a modal centred on the screen, like the
+   * MMM-Spotify-Sonos overlay. Otherwise the full view sits in the region.
+   */
   getDom() {
-    const root = el("div", `mmm-myskoda mode-${this.config.mode === "display" ? "display" : "touch"}`);
-    const collapsible = this._collapsible();
-    const model = this.state && this.state.model;
-    if (collapsible && this.pinEntry !== null) {
-      root.classList.add("collapsed");
-      root.appendChild(this._pinPad());
+    if (!this._collapsible()) {
+      const root = this._fullView(false);
+      if (this.config.width) root.style.width = typeof this.config.width === "number" ? `${this.config.width}px` : this.config.width;
       return root;
     }
+    const model = this.state && this.state.model;
     // Never show the open view without a PIN session when the lock is on.
     if (this._pinLocked()) this.open = false;
-    // A command in flight keeps the module open so its progress stays visible.
+    // A command in flight keeps the panel open so its progress stays visible.
     const held = !this._pinLocked() && Boolean(this.state && this.state.pending);
-    if (collapsible && !this.open && !held) {
-      root.classList.add("collapsed");
-      root.appendChild(this._toggleButton(model, false));
-      return root;
-    }
-    if (this.config.width) root.style.width = typeof this.config.width === "number" ? `${this.config.width}px` : this.config.width;
-    // Any tap inside the open module restarts the auto-close countdown.
-    if (collapsible) root.addEventListener("click", () => this._touchOpen());
+    const showPad = this.pinEntry !== null;
+    const showPanel = !showPad && (this.open || held);
 
-    if (!model && collapsible) {
-      // No car data yet: keep the button so the module can still be folded away.
+    const root = el("div", "mmm-myskoda mode-touch collapsed");
+    root.appendChild(this._toggleButton(model, showPad || showPanel));
+    this._syncOverlay(showPad ? this._pinPad() : showPanel ? this._fullView(true) : null);
+    return root;
+  },
+
+  /** Puts `content` in the centred modal, or removes the modal when null. */
+  _syncOverlay(content) {
+    if (!content) {
+      if (this._overlayEl) this._overlayEl.remove();
+      this._overlayEl = null;
+      return;
+    }
+    if (!this._overlayEl) {
+      const backdrop = el("div", "myskoda-backdrop");
+      // A tap on the dimmed area around the card closes it.
+      backdrop.addEventListener("click", (event) => {
+        if (event.target === backdrop) this._closeModal();
+      });
+      document.body.appendChild(backdrop);
+      this._overlayEl = backdrop;
+    }
+    const sheet = el("div", "mmm-myskoda mode-touch myskoda-sheet");
+    sheet.appendChild(content);
+    this._overlayEl.replaceChildren(sheet);
+  },
+
+  _closeModal() {
+    if (this.pinEntry !== null) {
+      this.pinEntry = null;
+      this.pinMessage = null;
+      this._touchOpen();
+      this.updateDom(0);
+    } else {
+      this._setOpen(false);
+    }
+  },
+
+  _closeButton() {
+    const close = el("button", "myskoda-icon-button myskoda-close");
+    close.type = "button";
+    close.setAttribute("aria-label", this.translate("CLOSE"));
+    close.appendChild(icon("fa-xmark"));
+    close.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this._closeModal();
+    });
+    return close;
+  },
+
+  /** Status, controls and messages. `inModal` = rendered inside the centred card. */
+  _fullView(inModal) {
+    const root = el("div", `myskoda-view mmm-myskoda mode-${this.config.mode === "display" ? "display" : "touch"}`);
+    const model = this.state && this.state.model;
+    this._inModal = inModal;
+    // Any tap inside the open card restarts the auto-close countdown.
+    if (inModal) root.addEventListener("click", () => this._touchOpen());
+
+    if (!model && inModal) {
       const header = el("div", "myskoda-header");
-      header.appendChild(this._toggleButton(null, true));
+      header.appendChild(el("div", "myskoda-titles"));
+      header.appendChild(this._closeButton());
       root.appendChild(header);
     }
     if (this.configError) {
@@ -151,9 +209,7 @@ Module.register("MMM-MySkoda", {
 
   _header(model) {
     const header = el("div", "myskoda-header");
-    if (this._collapsible()) {
-      header.appendChild(this._toggleButton(model, true));
-    } else if (this.config.showImage && model.renderUrl) {
+    if ((this._inModal || this.config.showImage) && model.renderUrl) {
       const img = el("img", "myskoda-render");
       img.src = model.renderUrl;
       img.alt = "";
@@ -179,6 +235,7 @@ Module.register("MMM-MySkoda", {
       refresh.addEventListener("click", () => this._send("MYSKODA_REFRESH"));
       header.appendChild(refresh);
     }
+    if (this._inModal) header.appendChild(this._closeButton());
     return header;
   },
 
