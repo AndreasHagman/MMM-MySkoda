@@ -18,6 +18,8 @@ Module.register("MMM-MySkoda", {
     defaultClimateMode: "HEATING", // "HEATING" | "VENTILATION"
     collapsed: true, // touch mode: show only the car button until it is tapped
     autoClose: 60 * 1000, // ms without a tap before the module folds back to the button (0 = never)
+    pinLock: false, // true = a number pad asks for a PIN before the panel opens (checked on the server)
+    pinCode: null, // PIN for the pad; default is the S-PIN. Prefer "${SECRET_SKODA_PANEL_PIN}"
     toggleImage: null, // image for the button, e.g. "modules/MMM-MySkoda/my-logo.png"; default: the car's render
     confirmStart: true,
     confirmTimeout: 4000,
@@ -38,6 +40,10 @@ Module.register("MMM-MySkoda", {
     this._tickTimer = null;
     this.open = !this._collapsible();
     this._autoCloseTimer = null;
+    this.token = null; // PIN session from node_helper
+    this.pinEntry = null; // digits typed so far; null = number pad hidden
+    this.pinMessage = null; // { key, vars } after a wrong PIN
+    this.pinRequestId = null;
     this.sendSocketNotification("MYSKODA_CONFIG", { identifier: this.identifier, config: this.config });
   },
 
@@ -58,6 +64,15 @@ Module.register("MMM-MySkoda", {
       this.state = payload;
       this.configError = null;
       this._syncTick();
+      this.updateDom(0);
+    } else if (notification === "MYSKODA_UNLOCK_RESULT") {
+      if (!payload || payload.identifier !== this.identifier || payload.requestId !== this.pinRequestId) return;
+      this._pinResult(payload);
+    } else if (notification === "MYSKODA_SESSION_EXPIRED") {
+      if (!payload || payload.identifier !== this.identifier || payload.token !== this.token) return;
+      this.token = null;
+      this.open = false;
+      this._resetConfirm();
       this.updateDom(0);
     } else if (notification === "MYSKODA_CONFIG_ERROR") {
       if (!payload || payload.identifier !== this.identifier) return;
@@ -81,8 +96,16 @@ Module.register("MMM-MySkoda", {
     const root = el("div", `mmm-myskoda mode-${this.config.mode === "display" ? "display" : "touch"}`);
     const collapsible = this._collapsible();
     const model = this.state && this.state.model;
+    if (collapsible && this.pinEntry !== null) {
+      root.classList.add("collapsed");
+      root.appendChild(this._pinPad());
+      return root;
+    }
+    // Never show the open view without a PIN session when the lock is on.
+    if (this._pinLocked()) this.open = false;
     // A command in flight keeps the module open so its progress stays visible.
-    if (collapsible && !this.open && !(this.state && this.state.pending)) {
+    const held = !this._pinLocked() && Boolean(this.state && this.state.pending);
+    if (collapsible && !this.open && !held) {
       root.classList.add("collapsed");
       root.appendChild(this._toggleButton(model, false));
       return root;
@@ -153,7 +176,7 @@ Module.register("MMM-MySkoda", {
       refresh.setAttribute("aria-label", this.translate("REFRESH"));
       refresh.appendChild(icon(this.state.loading ? "fa-rotate fa-spin" : "fa-rotate"));
       refresh.disabled = Boolean(this.state.loading);
-      refresh.addEventListener("click", () => this.sendSocketNotification("MYSKODA_REFRESH", { identifier: this.identifier }));
+      refresh.addEventListener("click", () => this._send("MYSKODA_REFRESH"));
       header.appendChild(refresh);
     }
     return header;
@@ -181,7 +204,8 @@ Module.register("MMM-MySkoda", {
     if (!open && this._alertLevel()) button.appendChild(el("span", `myskoda-toggle-dot alert ${this._alertLevel()}`));
     button.addEventListener("click", (event) => {
       event.stopPropagation();
-      this._setOpen(!open);
+      if (!open && this._pinLocked()) this._showPinPad();
+      else this._setOpen(!open);
     });
     return button;
   },
@@ -209,7 +233,10 @@ Module.register("MMM-MySkoda", {
 
   _setOpen(open) {
     this.open = open;
-    if (!open) this._resetConfirm();
+    if (!open) {
+      this._resetConfirm();
+      this._dropSession();
+    }
     this._touchOpen();
     this.updateDom(0);
   },
@@ -219,14 +246,121 @@ Module.register("MMM-MySkoda", {
     clearTimeout(this._autoCloseTimer);
     this._autoCloseTimer = null;
     const ms = this._autoCloseMs();
-    if (!this.open || !this._collapsible() || !ms) return;
+    const padShown = this.pinEntry !== null;
+    if (!(this.open || padShown) || !this._collapsible() || !(ms || padShown)) return;
     this._autoCloseTimer = setTimeout(() => {
       this._autoCloseTimer = null;
-      if (this.state && this.state.pending) return this._touchOpen();
+      if (!padShown && this.state && this.state.pending) return this._touchOpen();
       this.open = false;
+      this.pinEntry = null;
+      this.pinMessage = null;
       this._resetConfirm();
+      this._dropSession();
       this.updateDom(0);
-    }, ms);
+    }, padShown ? Math.min(ms || 30000, 30000) : ms);
+  },
+
+  // ------------------------------------------------------------------ PIN lock
+
+  /** True when the server wants a PIN and this browser has no session yet. */
+  _pinLocked() {
+    return Boolean(this.state && this.state.pinLength > 0 && !this.token);
+  },
+
+  _send(notification, extra = {}) {
+    this.sendSocketNotification(notification, { identifier: this.identifier, token: this.token, ...extra });
+  },
+
+  _dropSession() {
+    if (!this.token) return;
+    this.sendSocketNotification("MYSKODA_LOCK", { identifier: this.identifier, token: this.token });
+    this.token = null;
+  },
+
+  _showPinPad() {
+    this.pinEntry = "";
+    this.pinMessage = null;
+    this._touchOpen();
+    this.updateDom(0);
+  },
+
+  _pinKey(key) {
+    if (this.pinEntry === null || this.pinRequestId) return;
+    const length = (this.state && this.state.pinLength) || 4;
+    if (key === "cancel") {
+      this.pinEntry = null;
+      this.pinMessage = null;
+    } else if (key === "back") {
+      this.pinEntry = this.pinEntry.slice(0, -1);
+    } else if (this.pinEntry.length < length) {
+      this.pinEntry += key;
+      if (this.pinEntry.length === length) {
+        this.pinRequestId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+        this.sendSocketNotification("MYSKODA_UNLOCK", { identifier: this.identifier, pin: this.pinEntry, requestId: this.pinRequestId });
+      }
+    }
+    this._touchOpen();
+    this.updateDom(0);
+  },
+
+  _pinResult(result) {
+    this.pinRequestId = null;
+    if (result.ok) {
+      this.token = result.token;
+      this.pinEntry = null;
+      this.pinMessage = null;
+      this.open = true;
+    } else {
+      this.pinEntry = "";
+      this.pinMessage = result.lockedUntil
+        ? { key: "PIN_LOCKED", vars: { time: this._formatTime(result.lockedUntil) } }
+        : { key: "PIN_WRONG", vars: { n: result.attemptsLeft } };
+      this._pinShake = true;
+    }
+    this._touchOpen();
+    this.updateDom(0);
+  },
+
+  _pinPad() {
+    const length = (this.state && this.state.pinLength) || 4;
+    const pad = el("div", `myskoda-pinpad${this._pinShake ? " shake" : ""}`);
+    this._pinShake = false;
+    const title = el("div", "myskoda-pin-title");
+    title.appendChild(icon("fa-lock"));
+    title.appendChild(el("span", "", this.translate("PIN_TITLE")));
+    pad.appendChild(title);
+
+    const dots = el("div", "myskoda-pin-dots");
+    for (let i = 0; i < length; i++) dots.appendChild(el("span", `myskoda-pin-dot${i < this.pinEntry.length ? " filled" : ""}`));
+    pad.appendChild(dots);
+
+    const msg = this.pinMessage;
+    pad.appendChild(el("div", `myskoda-pin-message${msg ? " error" : ""}`, msg ? this.translate(msg.key, msg.vars) : this.pinRequestId ? "…" : " "));
+
+    const busy = Boolean(this.pinRequestId);
+    const grid = el("div", "myskoda-pin-grid");
+    const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "cancel", "0", "back"];
+    for (const key of keys) {
+      const b = el("button", `myskoda-pin-key${key.length > 1 ? " aux" : ""}`);
+      b.type = "button";
+      b.disabled = busy;
+      if (key === "cancel") {
+        b.setAttribute("aria-label", this.translate("PIN_CANCEL"));
+        b.appendChild(icon("fa-xmark"));
+      } else if (key === "back") {
+        b.setAttribute("aria-label", this.translate("PIN_DELETE"));
+        b.appendChild(icon("fa-delete-left"));
+      } else {
+        b.textContent = key;
+      }
+      b.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this._pinKey(key);
+      });
+      grid.appendChild(b);
+    }
+    pad.appendChild(grid);
+    return pad;
   },
 
   _section(name, model) {
@@ -462,7 +596,7 @@ Module.register("MMM-MySkoda", {
       button.textContent = this.translate("STOP");
       button.addEventListener("click", () => {
         this._touchOpen();
-        this.sendSocketNotification("MYSKODA_STOP", { identifier: this.identifier });
+        this._send("MYSKODA_STOP");
       });
       return button;
     }
@@ -479,7 +613,7 @@ Module.register("MMM-MySkoda", {
         return;
       }
       this._resetConfirm();
-      this.sendSocketNotification("MYSKODA_START", { identifier: this.identifier, mode: this.climateMode, durationMinutes: this.duration });
+      this._send("MYSKODA_START", { mode: this.climateMode, durationMinutes: this.duration });
     });
     return button;
   },

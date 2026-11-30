@@ -80,5 +80,11 @@
   "ERROR_CONFIG_VIN": "MMM-MySkoda: vin mangler eller er ikke 17 tegn.",
   "ERROR_CONFIG_SPIN": "MMM-MySkoda: spin-hemmeligheten ble ikke funnet (sjekk miljøvariabelen).",
   "SHOW_DETAILS": "Vis bilstatus og kontroller",
-  "HIDE_DETAILS": "Skjul"
+  "HIDE_DETAILS": "Skjul",
+  "PIN_TITLE": "Skriv inn PIN",
+  "PIN_WRONG": "Feil PIN – {n} forsøk igjen",
+  "PIN_LOCKED": "For mange feil. Prøv igjen etter {time}.",
+  "PIN_CANCEL": "Avbryt",
+  "PIN_DELETE": "Slett",
+  "ERROR_CONFIG_PIN": "pinLock er på, men ingen gyldig PIN er satt (spin eller pinCode, 4–8 siffer)."
 }

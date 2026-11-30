@@ -4,6 +4,7 @@ const NodeHelper = require("node_helper");
 const Log = require("logger");
 const { createClient } = require("./skoda-api");
 const { VehicleController } = require("./vehicle-controller");
+const { PinGate } = require("./pin-gate");
 
 /*
  * Wiring only: one VehicleController per VIN, shared by every browser that
@@ -20,7 +21,7 @@ const UNRESOLVED_SECRET = /^(\*\*SECRET_[^*]+\*\*|\$\{[^}]+\})$/;
 
 module.exports = NodeHelper.create({
   start() {
-    this.controllers = new Map(); // vin -> { controller, fingerprint }
+    this.controllers = new Map(); // vin -> { controller, fingerprint, gate }
     this.bindings = new Map(); // module identifier -> vin
   },
 
@@ -36,32 +37,59 @@ module.exports = NodeHelper.create({
       case "MYSKODA_CONFIG":
         this._configure(data);
         break;
+      case "MYSKODA_UNLOCK":
+        this._unlock(data);
+        break;
+      case "MYSKODA_LOCK": {
+        const entry = this._entry(data.identifier);
+        if (entry) entry.gate.revoke(data.token);
+        break;
+      }
       case "MYSKODA_REFRESH":
-        this._with(data.identifier, (c) => c.refresh({ reason: "manual" }));
+        this._with(data, (c) => c.refresh({ reason: "manual" }));
         break;
       case "MYSKODA_START":
-        this._with(data.identifier, (c) => c.startClimate({ mode: data.mode === "VENTILATION" ? "VENTILATION" : "HEATING", durationMinutes: Number(data.durationMinutes) }));
+        this._with(data, (c) => c.startClimate({ mode: data.mode === "VENTILATION" ? "VENTILATION" : "HEATING", durationMinutes: Number(data.durationMinutes) }));
         break;
       case "MYSKODA_STOP":
-        this._with(data.identifier, (c) => c.stopClimate());
+        this._with(data, (c) => c.stopClimate());
         break;
       default:
         break;
     }
   },
 
-  _with(identifier, fn) {
-    const entry = this.controllers.get(this.bindings.get(identifier));
+  _entry(identifier) {
+    return this.controllers.get(this.bindings.get(identifier)) || null;
+  },
+
+  /** Runs a panel action, but only for a client holding a valid PIN session when the lock is on. */
+  _with({ identifier, token }, fn) {
+    const entry = this._entry(identifier);
     if (!entry) {
       Log.warn(`[MMM-MySkoda] no vehicle configured for ${identifier || "(unknown module)"}`);
+      return;
+    }
+    if (!entry.gate.check(token)) {
+      this.sendSocketNotification("MYSKODA_SESSION_EXPIRED", { identifier, token: token || null });
       return;
     }
     Promise.resolve(fn(entry.controller)).catch((err) => Log.error(`[MMM-MySkoda] ${err && err.stack ? err.stack : err}`));
   },
 
+  _unlock({ identifier, pin, requestId }) {
+    const entry = this._entry(identifier);
+    if (!entry) return;
+    const result = entry.gate.verify(typeof pin === "string" ? pin : "");
+    if (!result.ok) Log.warn(`[MMM-MySkoda] wrong panel PIN${result.lockedUntil ? " — locked out for a while" : ""}`);
+    this.sendSocketNotification("MYSKODA_UNLOCK_RESULT", { identifier, requestId, ...result });
+  },
+
   _emit(vin, state) {
     const identifiers = [...this.bindings].filter(([, v]) => v === vin).map(([id]) => id);
-    this.sendSocketNotification("MYSKODA_STATE", { ...state, identifiers });
+    const entry = this.controllers.get(vin);
+    const pinLength = entry && entry.gate.enabled ? entry.gate.length : 0;
+    this.sendSocketNotification("MYSKODA_STATE", { ...state, pinLength, identifiers });
   },
 
   _configure({ identifier, config = {} }) {
@@ -69,7 +97,18 @@ module.exports = NodeHelper.create({
     const vin = typeof config.vin === "string" ? config.vin.trim().toUpperCase() : "";
     const spin = config.spin === undefined || config.spin === null ? "" : String(config.spin).trim();
 
-    const problem = !apiKey || UNRESOLVED_SECRET.test(apiKey) ? "ERROR_CONFIG_API_KEY" : vin.length !== 17 ? "ERROR_CONFIG_VIN" : UNRESOLVED_SECRET.test(spin) ? "ERROR_CONFIG_SPIN" : null;
+    const pinCode = config.pinCode === undefined || config.pinCode === null ? "" : String(config.pinCode).trim();
+    const panelPin = config.pinLock === true ? pinCode || spin : "";
+
+    const problem = !apiKey || UNRESOLVED_SECRET.test(apiKey)
+      ? "ERROR_CONFIG_API_KEY"
+      : vin.length !== 17
+        ? "ERROR_CONFIG_VIN"
+        : UNRESOLVED_SECRET.test(spin)
+          ? "ERROR_CONFIG_SPIN"
+          : config.pinLock === true && !/^\d{4,8}$/.test(panelPin)
+            ? "ERROR_CONFIG_PIN"
+            : null;
     if (problem) {
       Log.error(`[MMM-MySkoda] configuration problem: ${problem}`);
       this.sendSocketNotification("MYSKODA_CONFIG_ERROR", { identifier, key: problem });
@@ -78,7 +117,7 @@ module.exports = NodeHelper.create({
 
     this.bindings.set(identifier, vin);
 
-    const fingerprint = JSON.stringify([apiKey, spin, config.updateInterval, config.reserveForCommands, config.commandRefreshDelays]);
+    const fingerprint = JSON.stringify([apiKey, spin, config.updateInterval, config.reserveForCommands, config.commandRefreshDelays, panelPin, config.autoClose, config.controlsAutoClose]);
     const existing = this.controllers.get(vin);
     if (existing && existing.fingerprint === fingerprint) {
       // Another client (or a browser reload) — just hand it the current state.
@@ -99,7 +138,11 @@ module.exports = NodeHelper.create({
       emit: (state) => this._emit(vin, state),
       log: { info: (m) => Log.info(m), warn: (m) => Log.warn(m), error: (m) => Log.error(m) }
     });
-    this.controllers.set(vin, { controller, fingerprint });
+    const autoClose = Number(config.controlsAutoClose ?? config.autoClose ?? 60000);
+    // A session outlives the panel's auto-close a little, so a tap just before it folds still works.
+    const sessionMs = autoClose > 0 ? Math.max(2 * 60 * 1000, autoClose + 60 * 1000) : 10 * 60 * 1000;
+    const gate = new PinGate({ pin: panelPin, sessionMs });
+    this.controllers.set(vin, { controller, fingerprint, gate });
     Log.info(`[MMM-MySkoda] tracking vehicle …${vin.slice(-4)}`);
     controller.start();
   }

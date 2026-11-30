@@ -23,7 +23,7 @@ No `npm install` is needed to run it. The module has no runtime dependencies and
 
 1. Update the MyŠkoda app (8.16 or newer).
 2. Create a key in the app: <https://go.skoda.eu/api-keys>. Select the vehicle(s) the key may access.
-3. Note the key, your **VIN** (17 characters, shown in the app and on the registration document), and your **S-PIN**, the 4-digit security PIN you chose in the MyŠkoda app. Škoda's API requires it every time the parking heater is *started* (heating or ventilation). Stopping needs no PIN. The module sends it from `config.env` automatically. It is never typed on screen and never reaches the browser, so the double tap on Start (`confirmStart`) is what guards against accidental starts.
+3. Note the key, your **VIN** (17 characters, shown in the app and on the registration document), and your **S-PIN**, the 4-digit security PIN you chose in the MyŠkoda app. Škoda's API requires it every time the parking heater is *started* (heating or ventilation). Stopping needs no PIN. The module sends it from `config.env` automatically. It is never typed on screen and never reaches the browser, so by default the double tap on Start (`confirmStart`) is what guards against accidental starts. To keep visitors out, set `pinLock: true`: a number pad then asks for the S-PIN (or your own `pinCode`) before the panel opens.
 
 Keys **expire**. The module reads the `X-API-Key-Expires-At` header and shows a warning on the mirror `keyExpiryWarningDays` before that date. To renew, create or update the key in the app.
 
@@ -71,6 +71,8 @@ Plain strings also work, but then the key and S-PIN are visible to anything that
 | `width` | `420` | Module width: a number in px, or any CSS width. The layout is a two-column tile grid for a tablet column. |
 | `collapsed` | `true` | Touch mode: show only the car button until it is tapped. Set to `false` to always show everything. (Old name `controlsCollapsed` still works.) |
 | `autoClose` | `60000` | Milliseconds without a tap before the module folds back to the button. `0` = never. (Old name `controlsAutoClose` still works.) |
+| `pinLock` | `false` | `true` = tapping the car button first shows a **number pad**. The panel opens only after the right PIN, so visitors can't start the heater and drain the battery. The PIN is checked on the server, never in the browser. After 5 wrong tries the pad is locked for 5 minutes. |
+| `pinCode` | – | PIN for the number pad (4–8 digits). If it is not set, the **S-PIN** is used. Prefer a secret: `pinCode: "${SECRET_SKODA_PANEL_PIN}"`. |
 | `toggleImage` | `null` | Image for that button, e.g. a logo you put at `modules/MMM-MySkoda/my-logo.png`. Default: Škoda's render of your car. |
 | `sections` | `["fuel","locks","climate","odometer","position","charging"]` | Which status sections to show, and in what order. |
 | `showLocation` | `true` | Show the parked address. Set to `false` to keep it off the mirror. |

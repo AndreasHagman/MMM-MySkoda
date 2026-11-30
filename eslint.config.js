@@ -16,7 +16,7 @@ module.exports = [
     }
   },
   {
-    files: ["node_helper.js", "skoda-api.js", "skoda-shape.js", "rate-budget.js", "vehicle-controller.js"],
+    files: ["node_helper.js", "skoda-api.js", "skoda-shape.js", "rate-budget.js", "vehicle-controller.js", "pin-gate.js"],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: "script",

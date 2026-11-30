@@ -80,5 +80,11 @@
   "ERROR_CONFIG_VIN": "MMM-MySkoda: vin is missing or not 17 characters.",
   "ERROR_CONFIG_SPIN": "MMM-MySkoda: the spin secret was not found (check the environment variable).",
   "SHOW_DETAILS": "Show car status and controls",
-  "HIDE_DETAILS": "Hide"
+  "HIDE_DETAILS": "Hide",
+  "PIN_TITLE": "Enter PIN",
+  "PIN_WRONG": "Wrong PIN – {n} tries left",
+  "PIN_LOCKED": "Too many wrong tries. Try again after {time}.",
+  "PIN_CANCEL": "Cancel",
+  "PIN_DELETE": "Delete",
+  "ERROR_CONFIG_PIN": "pinLock is on, but no valid PIN is set (spin or pinCode, 4–8 digits)."
 }

@@ -425,3 +425,93 @@
 .myskoda-toggle-dot.alert.error {
   background: var(--myskoda-error);
 }
+
+/* ---------- PIN number pad ---------- */
+
+.myskoda-pinpad {
+  width: 252px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--myskoda-border);
+  background: rgb(0 0 0 / 85%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.myskoda-pinpad.shake {
+  animation: myskoda-shake 0.35s ease-in-out;
+}
+
+.myskoda-pin-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+  font-size: 16px;
+}
+
+.myskoda-pin-title .myskoda-icon {
+  color: var(--myskoda-accent);
+}
+
+.myskoda-pin-dots {
+  display: flex;
+  gap: 14px;
+  padding: 4px 0;
+}
+
+.myskoda-pin-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--myskoda-accent);
+}
+
+.myskoda-pin-dot.filled {
+  background: var(--myskoda-accent);
+}
+
+.myskoda-pin-message {
+  min-height: 1.3em;
+  font-size: 13px;
+  text-align: center;
+  color: var(--myskoda-text-dim);
+}
+
+.myskoda-pin-message.error {
+  color: var(--myskoda-error);
+}
+
+.myskoda-pin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 64px);
+  gap: 10px;
+}
+
+.myskoda-pin-key {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 1px solid var(--myskoda-border);
+  background: var(--myskoda-surface);
+  font-size: 24px;
+  color: #fff !important;
+}
+
+.myskoda-pin-key.aux {
+  background: transparent;
+  border-color: transparent;
+  font-size: 20px;
+  color: var(--myskoda-text-dim) !important;
+}
+
+.myskoda-pin-key:active:not(:disabled) {
+  background: var(--myskoda-accent-dim);
+}
+
+@keyframes myskoda-shake {
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
