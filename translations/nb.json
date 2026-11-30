@@ -79,6 +79,6 @@
   "ERROR_CONFIG_API_KEY": "MMM-MySkoda: apiKey mangler i config.js.",
   "ERROR_CONFIG_VIN": "MMM-MySkoda: vin mangler eller er ikke 17 tegn.",
   "ERROR_CONFIG_SPIN": "MMM-MySkoda: spin-hemmeligheten ble ikke funnet (sjekk miljøvariabelen).",
-  "SHOW_CONTROLS": "Vis kontroller for parkeringsvarmer",
-  "HIDE_CONTROLS": "Skjul kontroller"
+  "SHOW_DETAILS": "Vis bilstatus og kontroller",
+  "HIDE_DETAILS": "Skjul"
 }

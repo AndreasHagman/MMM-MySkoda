@@ -16,8 +16,8 @@ Module.register("MMM-MySkoda", {
     maxDuration: 60,
     durationStep: 10,
     defaultClimateMode: "HEATING", // "HEATING" | "VENTILATION"
-    controlsCollapsed: true, // hide the heater controls behind the car button in the header
-    controlsAutoClose: 60 * 1000, // ms without a tap before the controls fold away again (0 = never)
+    collapsed: true, // touch mode: show only the car button until it is tapped
+    autoClose: 60 * 1000, // ms without a tap before the module folds back to the button (0 = never)
     toggleImage: null, // image for the button, e.g. "modules/MMM-MySkoda/my-logo.png"; default: the car's render
     confirmStart: true,
     confirmTimeout: 4000,
@@ -36,7 +36,7 @@ Module.register("MMM-MySkoda", {
     this.confirmUntil = 0;
     this._confirmTimer = null;
     this._tickTimer = null;
-    this.controlsOpen = !this.config.controlsCollapsed;
+    this.open = !this._collapsible();
     this._autoCloseTimer = null;
     this.sendSocketNotification("MYSKODA_CONFIG", { identifier: this.identifier, config: this.config });
   },
@@ -79,8 +79,24 @@ Module.register("MMM-MySkoda", {
 
   getDom() {
     const root = el("div", `mmm-myskoda mode-${this.config.mode === "display" ? "display" : "touch"}`);
+    const collapsible = this._collapsible();
+    const model = this.state && this.state.model;
+    // A command in flight keeps the module open so its progress stays visible.
+    if (collapsible && !this.open && !(this.state && this.state.pending)) {
+      root.classList.add("collapsed");
+      root.appendChild(this._toggleButton(model, false));
+      return root;
+    }
     if (this.config.width) root.style.width = typeof this.config.width === "number" ? `${this.config.width}px` : this.config.width;
+    // Any tap inside the open module restarts the auto-close countdown.
+    if (collapsible) root.addEventListener("click", () => this._touchOpen());
 
+    if (!model && collapsible) {
+      // No car data yet: keep the button so the module can still be folded away.
+      const header = el("div", "myskoda-header");
+      header.appendChild(this._toggleButton(null, true));
+      root.appendChild(header);
+    }
     if (this.configError) {
       root.appendChild(this._message("error", this.translate(this.configError)));
       return root;
@@ -90,11 +106,8 @@ Module.register("MMM-MySkoda", {
       return root;
     }
 
-    const model = this.state.model;
     if (model) {
-      this._hasControls = this.config.mode !== "display" && Boolean(this._controls(model));
-      // A command in flight keeps the controls open so its progress stays visible.
-      this._controlsShown = this._hasControls && (this.controlsOpen || Boolean(this.state.pending));
+      this._controlsShown = this.config.mode !== "display" && Boolean(this._controls(model));
       root.appendChild(this._header(model));
       if (this._controlsShown) {
         const panel = this._climatePanel(model);
@@ -115,8 +128,8 @@ Module.register("MMM-MySkoda", {
 
   _header(model) {
     const header = el("div", "myskoda-header");
-    if (this._hasControls && this.config.controlsCollapsed) {
-      header.appendChild(this._toggleButton(model));
+    if (this._collapsible()) {
+      header.appendChild(this._toggleButton(model, true));
     } else if (this.config.showImage && model.renderUrl) {
       const img = el("img", "myskoda-render");
       img.src = model.renderUrl;
@@ -146,14 +159,14 @@ Module.register("MMM-MySkoda", {
     return header;
   },
 
-  /** Round button with the car (or a custom image) that folds the heater controls in and out. */
-  _toggleButton(model) {
-    const active = this._activeKind(model);
-    const button = el("button", `myskoda-toggle-button${this._controlsShown ? " open" : ""}${active ? " running" : ""}`);
+  /** Round button with the car (or a custom image) that folds the whole module in and out. */
+  _toggleButton(model, open) {
+    const active = model ? this._activeKind(model) : null;
+    const button = el("button", `myskoda-toggle-button${open ? " open" : ""}${active ? " running" : ""}`);
     button.type = "button";
-    button.setAttribute("aria-expanded", String(this._controlsShown));
-    button.setAttribute("aria-label", this.translate(this._controlsShown ? "HIDE_CONTROLS" : "SHOW_CONTROLS"));
-    const src = this.config.toggleImage || model.renderUrl;
+    button.setAttribute("aria-expanded", String(open));
+    button.setAttribute("aria-label", this.translate(open ? "HIDE_DETAILS" : "SHOW_DETAILS"));
+    const src = this.config.toggleImage || (model && model.renderUrl);
     if (src) {
       const img = el("img", "myskoda-toggle-image");
       img.src = src;
@@ -164,29 +177,56 @@ Module.register("MMM-MySkoda", {
       button.appendChild(icon("fa-car-side"));
     }
     if (active) button.appendChild(el("span", "myskoda-toggle-dot"));
-    button.addEventListener("click", () => this._setControlsOpen(!this._controlsShown));
+    // While folded away, an orange dot tells that the open view has an error or warning.
+    if (!open && this._alertLevel()) button.appendChild(el("span", `myskoda-toggle-dot alert ${this._alertLevel()}`));
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this._setOpen(!open);
+    });
     return button;
   },
 
-  _setControlsOpen(open) {
-    this.controlsOpen = open;
+  /** Touch mode folds into a single button unless `collapsed: false`. */
+  _collapsible() {
+    if (this.config.mode === "display") return false;
+    const legacy = this.config.controlsCollapsed; // older option name, still honoured
+    return (legacy === undefined ? this.config.collapsed : legacy) !== false;
+  },
+
+  _autoCloseMs() {
+    const legacy = this.config.controlsAutoClose; // older option name, still honoured
+    const ms = Number(legacy === undefined ? this.config.autoClose : legacy);
+    return ms > 0 ? ms : 0;
+  },
+
+  /** "error" | "warn" | null: whether the folded button should flag something. */
+  _alertLevel() {
+    if (this.configError) return "error";
+    if (!this.state) return null;
+    const banner = this._bannerInfo();
+    return banner && banner.level !== "info" ? banner.level : null;
+  },
+
+  _setOpen(open) {
+    this.open = open;
     if (!open) this._resetConfirm();
-    this._touchControls();
+    this._touchOpen();
     this.updateDom(0);
   },
 
-  /** Restart the auto-close countdown after any tap in the controls. */
-  _touchControls() {
+  /** Restart the auto-close countdown after any tap in the open module. */
+  _touchOpen() {
     clearTimeout(this._autoCloseTimer);
     this._autoCloseTimer = null;
-    if (!this.controlsOpen || !this.config.controlsCollapsed || !(this.config.controlsAutoClose > 0)) return;
+    const ms = this._autoCloseMs();
+    if (!this.open || !this._collapsible() || !ms) return;
     this._autoCloseTimer = setTimeout(() => {
       this._autoCloseTimer = null;
-      if (this.state && this.state.pending) return this._touchControls();
-      this.controlsOpen = false;
+      if (this.state && this.state.pending) return this._touchOpen();
+      this.open = false;
       this._resetConfirm();
       this.updateDom(0);
-    }, this.config.controlsAutoClose);
+    }, ms);
   },
 
   _section(name, model) {
@@ -371,7 +411,7 @@ Module.register("MMM-MySkoda", {
       b.addEventListener("click", () => {
         this.climateMode = mode;
         this._resetConfirm();
-        this._touchControls();
+        this._touchOpen();
         this.updateDom(0);
       });
       seg.appendChild(b);
@@ -421,7 +461,7 @@ Module.register("MMM-MySkoda", {
       button.classList.add("stop");
       button.textContent = this.translate("STOP");
       button.addEventListener("click", () => {
-        this._touchControls();
+        this._touchOpen();
         this.sendSocketNotification("MYSKODA_STOP", { identifier: this.identifier });
       });
       return button;
@@ -430,7 +470,7 @@ Module.register("MMM-MySkoda", {
     button.textContent = this.translate(confirming ? "CONFIRM_START" : "START");
     if (confirming) button.classList.add("confirm");
     button.addEventListener("click", () => {
-      this._touchControls();
+      this._touchOpen();
       if (this.config.confirmStart && Date.now() >= this.confirmUntil) {
         this.confirmUntil = Date.now() + this.config.confirmTimeout;
         clearTimeout(this._confirmTimer);
@@ -445,19 +485,25 @@ Module.register("MMM-MySkoda", {
   },
 
   _banner() {
+    const info = this._bannerInfo();
+    return info ? this._message(info.level, info.text) : null;
+  },
+
+  /** The one message worth showing under the tiles, as { level, text }, or null. */
+  _bannerInfo() {
     const s = this.state;
     if (s.error) {
       const text = this.translate(s.error.key) + (s.error.retryAt ? ` ${this.translate("RETRY_AT", { time: this._formatTime(s.error.retryAt) })}` : "");
-      return this._message(s.error.key === "ERROR_VEHICLE_BUSY" || s.error.key === "ERROR_NETWORK" ? "warn" : "error", text);
+      return { level: s.error.key === "ERROR_VEHICLE_BUSY" || s.error.key === "ERROR_NETWORK" ? "warn" : "error", text };
     }
     if (s.notice) {
       const text = this.translate(s.notice.key) + (s.notice.retryAt ? ` ${this.translate("RETRY_AT", { time: this._formatTime(s.notice.retryAt) })}` : "");
-      return this._message("info", text);
+      return { level: "info", text };
     }
     if (s.keyExpiresAt) {
       const days = Math.floor((Date.parse(s.keyExpiresAt) - Date.now()) / 86400000);
       if (days <= this.config.keyExpiryWarningDays) {
-        return this._message("warn", days < 0 ? this.translate("ERROR_KEY_EXPIRED") : this.translate("KEY_EXPIRES_SOON", { days: Math.max(days, 0), date: new Date(s.keyExpiresAt).toLocaleDateString(this._locale()) }));
+        return { level: "warn", text: days < 0 ? this.translate("ERROR_KEY_EXPIRED") : this.translate("KEY_EXPIRES_SOON", { days: Math.max(days, 0), date: new Date(s.keyExpiresAt).toLocaleDateString(this._locale()) }) };
       }
     }
     return null;
@@ -509,7 +555,7 @@ Module.register("MMM-MySkoda", {
   _setDuration(value) {
     this.duration = this._clampDuration(value);
     this._resetConfirm();
-    this._touchControls();
+    this._touchOpen();
     this.updateDom(0);
   },
 

@@ -3,7 +3,7 @@
 A [MagicMirror²](https://magicmirror.builders) module for the **official [MyŠkoda Public API](https://public.api.connect.skoda-auto.cz/docs)**.
 
 - **Status view** (all cars): range and fuel level, locked/unlocked, open doors/windows/trunk/bonnet/sunroof, lights, parking heater / air conditioning / ventilation state, window heating, odometer, parking position, and battery/charging for EVs and plug-in hybrids. A section appears only when your car reports that data.
-- **Touch controls** (`mode: "touch"`): a compact strip to start and stop the **parking heater**, with a duration and *Heating / Ventilation*. The strip is hidden behind a round button showing your car, and closes again after a minute without use. Cars without a heater get air conditioning or ventilation instead, if they support it.
+- **Touch controls** (`mode: "touch"`): a compact strip to start and stop the **parking heater**, with a duration and *Heating / Ventilation*. In touch mode the whole module is folded into **one round button** showing your car. A green dot means the heater is running, and an orange or red dot means there is a warning. Tap it to see the status and the controls. It folds away again after a minute without use. Cars without a heater get air conditioning or ventilation instead, if they support it.
 - **Display mode** (`mode: "display"`): the same status view, read-only, for mirrors without a touch screen.
 
 The module reads the car's `operations` list from the API and only offers controls the car supports. It never sends parameters the car hasn't listed.
@@ -23,7 +23,7 @@ No `npm install` is needed to run it. The module has no runtime dependencies and
 
 1. Update the MyŠkoda app (8.16 or newer).
 2. Create a key in the app: <https://go.skoda.eu/api-keys>. Select the vehicle(s) the key may access.
-3. Note the key, your **VIN** (17 characters, shown in the app and on the registration document), and your **S-PIN**. The S-PIN is required to start the parking heater.
+3. Note the key, your **VIN** (17 characters, shown in the app and on the registration document), and your **S-PIN**, the 4-digit security PIN you chose in the MyŠkoda app. Škoda's API requires it every time the parking heater is *started* (heating or ventilation). Stopping needs no PIN. The module sends it from `config.env` automatically. It is never typed on screen and never reaches the browser, so the double tap on Start (`confirmStart`) is what guards against accidental starts.
 
 Keys **expire**. The module reads the `X-API-Key-Expires-At` header and shows a warning on the mirror `keyExpiryWarningDays` before that date. To renew, create or update the key in the app.
 
@@ -69,8 +69,8 @@ Plain strings also work, but then the key and S-PIN are visible to anything that
 | `spin` | – | S-PIN. Required for the parking heater; without it the Start button explains why it can't start. |
 | `mode` | `"touch"` | `"touch"` = status and controls, `"display"` = status only. |
 | `width` | `420` | Module width: a number in px, or any CSS width. The layout is a two-column tile grid for a tablet column. |
-| `controlsCollapsed` | `true` | Hide the heater controls behind the car button in the header. Set to `false` to always show them. |
-| `controlsAutoClose` | `60000` | Milliseconds without a tap before the controls close again. `0` = never. |
+| `collapsed` | `true` | Touch mode: show only the car button until it is tapped. Set to `false` to always show everything. (Old name `controlsCollapsed` still works.) |
+| `autoClose` | `60000` | Milliseconds without a tap before the module folds back to the button. `0` = never. (Old name `controlsAutoClose` still works.) |
 | `toggleImage` | `null` | Image for that button, e.g. a logo you put at `modules/MMM-MySkoda/my-logo.png`. Default: Škoda's render of your car. |
 | `sections` | `["fuel","locks","climate","odometer","position","charging"]` | Which status sections to show, and in what order. |
 | `showLocation` | `true` | Show the parked address. Set to `false` to keep it off the mirror. |

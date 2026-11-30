@@ -407,3 +407,21 @@
 .myskoda-header + .myskoda-control {
   margin: 0 0 8px;
 }
+
+/* ---------- folded: only the car button is on screen ---------- */
+
+.mmm-myskoda.collapsed {
+  width: auto;
+  display: inline-block;
+}
+
+.myskoda-toggle-dot.alert {
+  top: auto;
+  bottom: 4px;
+  background: var(--myskoda-warn);
+  animation: none;
+}
+
+.myskoda-toggle-dot.alert.error {
+  background: var(--myskoda-error);
+}
