@@ -11,7 +11,9 @@ The module reads the car's `operations` list from the API and only offers contro
 > The MyŠkoda Public API is for **personal, non-commercial use only** (Škoda's terms). This module is a personal hobby project and is not affiliated with Škoda Auto.
 >
 
+Display mode:
 <img width="439" height="265" alt="image" src="https://github.com/user-attachments/assets/a30cb195-4c75-4db8-8a1f-ac4e8761a801" />
+Touch Control mode:
 <img width="161" height="114" alt="image" src="https://github.com/user-attachments/assets/18581066-7939-43d3-9117-2bfd3a3294c5" />
 <img width="352" height="465" alt="image" src="https://github.com/user-attachments/assets/30f7ac36-bdfe-4447-b6bb-3d7cfb72173c" />
 <img width="616" height="481" alt="image" src="https://github.com/user-attachments/assets/2deb4105-0696-45e6-a0a5-7a6019a18ce7" />
