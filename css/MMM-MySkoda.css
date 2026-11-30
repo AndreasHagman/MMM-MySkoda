@@ -565,3 +565,140 @@
 .myskoda-close {
   margin-left: 4px;
 }
+
+/* ---------- display mode: mirror style, no boxes ---------- */
+
+.myskoda-display {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.myskoda-hero-top {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.myskoda-hero-top .myskoda-icon {
+  font-size: 22px;
+  color: var(--myskoda-text-dim);
+}
+
+.myskoda-hero.active .myskoda-hero-top .myskoda-icon {
+  color: var(--myskoda-accent);
+}
+
+.myskoda-hero-value {
+  font-size: 46px;
+  font-weight: 300;
+  line-height: 1;
+  color: #fff;
+}
+
+.myskoda-hero-unit {
+  font-size: 22px;
+  color: #ccc;
+}
+
+.myskoda-hero-label {
+  margin-left: auto;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--myskoda-text-dim);
+}
+
+.myskoda-hero-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.myskoda-hero-bar .myskoda-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.myskoda-hero-percent {
+  min-width: 3em;
+  text-align: right;
+  font-size: 14px;
+  color: #ccc;
+}
+
+.myskoda-hero-note {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--myskoda-text-dim);
+}
+
+.myskoda-stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+.myskoda-stat {
+  min-width: 0;
+}
+
+.myskoda-stat-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 17px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.myskoda-stat-value .myskoda-icon {
+  font-size: 14px;
+  color: var(--myskoda-text-dim);
+}
+
+.myskoda-stat.ok .myskoda-icon,
+.myskoda-stat.active .myskoda-icon,
+.myskoda-stat.active .myskoda-stat-value {
+  color: var(--myskoda-accent);
+}
+
+.myskoda-stat.warn .myskoda-icon,
+.myskoda-stat.warn .myskoda-stat-value,
+.myskoda-stat.warn .myskoda-stat-label {
+  color: var(--myskoda-warn);
+}
+
+.myskoda-stat-label {
+  margin-top: 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--myskoda-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.myskoda-place {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+  color: #aaa;
+}
+
+.myskoda-place .myskoda-icon {
+  font-size: 12px;
+}
+
+.mode-display .myskoda-header {
+  margin-bottom: 12px;
+}

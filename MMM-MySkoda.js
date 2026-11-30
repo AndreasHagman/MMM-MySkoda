@@ -8,6 +8,7 @@ Module.register("MMM-MySkoda", {
     mode: "touch", // "touch" | "display"
     width: 420, // px (number) or any CSS width; the module is laid out for a tablet column
     sections: ["fuel", "locks", "climate", "odometer", "position", "charging"],
+    exclude: [], // hide items: any section name above, or "header", "plate", "updated", "fuelBar"
     showImage: false,
     showLocation: true,
     showPlate: true,
@@ -188,18 +189,24 @@ Module.register("MMM-MySkoda", {
     }
 
     if (model) {
-      this._controlsShown = this.config.mode !== "display" && Boolean(this._controls(model));
-      root.appendChild(this._header(model));
+      const display = this.config.mode === "display";
+      this._controlsShown = !display && Boolean(this._controls(model));
+      // The card in the touch modal always keeps its header (close / refresh live there).
+      if (inModal || !this._excluded("header")) root.appendChild(this._header(model));
       if (this._controlsShown) {
         const panel = this._climatePanel(model);
         if (panel) root.appendChild(panel);
       }
-      const grid = el("div", "myskoda-sections");
-      for (const name of this.config.sections) {
-        const section = this._section(name, model);
-        if (section) grid.appendChild(section);
+      if (display) {
+        root.appendChild(this._displayBody(model));
+      } else {
+        const grid = el("div", "myskoda-sections");
+        for (const name of this._sectionNames()) {
+          const section = this._section(name, model);
+          if (section) grid.appendChild(section);
+        }
+        root.appendChild(grid);
       }
-      root.appendChild(grid);
     }
 
     const banner = this._banner();
@@ -218,9 +225,9 @@ Module.register("MMM-MySkoda", {
     const titles = el("div", "myskoda-titles");
     titles.appendChild(el("div", "myskoda-name bright", model.name || "Škoda"));
     const sub = [];
-    if (this.config.showPlate && model.licensePlate) sub.push(model.licensePlate);
+    if (this.config.showPlate && !this._excluded("plate") && model.licensePlate) sub.push(model.licensePlate);
     const updated = model.capturedAt || this.state.fetchedAt;
-    if (updated) sub.push(this.translate("UPDATED", { time: this._formatWhen(updated) }));
+    if (updated && !this._excluded("updated")) sub.push(this.translate("UPDATED", { time: this._formatWhen(updated) }));
     const subEl = el("div", "myskoda-sub dimmed xsmall", sub.join(" · "));
     if (this._isStale(model.capturedAt)) subEl.classList.add("myskoda-stale");
     titles.appendChild(subEl);
@@ -439,6 +446,148 @@ Module.register("MMM-MySkoda", {
     }
   },
 
+  _excluded(name) {
+    return Array.isArray(this.config.exclude) && this.config.exclude.includes(name);
+  },
+
+  _sectionNames() {
+    return (Array.isArray(this.config.sections) ? this.config.sections : []).filter((name) => !this._excluded(name));
+  },
+
+  // ------------------------------------------------------------------ display mode
+
+  /**
+   * Mirror-style layout without boxes: the range (or battery) as a big number,
+   * a row of small stats underneath, and the parked address as a dim line.
+   */
+  _displayBody(model) {
+    const body = el("div", "myskoda-display");
+    const names = this._sectionNames();
+    const hasFuel = model.fuel && (model.fuel.totalRangeKm !== null || model.fuel.fuelLevelPercent !== null);
+    const hasCharging = model.charging && (model.charging.socPercent !== null || model.charging.state !== null);
+    const hero = names.find((n) => (n === "fuel" && hasFuel) || (n === "charging" && hasCharging));
+    if (hero) body.appendChild(hero === "fuel" ? this._fuelHero(model.fuel) : this._chargingHero(model.charging));
+
+    const stats = el("div", "myskoda-stats");
+    for (const name of names) {
+      if (name === hero || name === "position") continue;
+      const stat = this._stat(name, model);
+      if (stat) stats.appendChild(stat);
+    }
+    if (stats.childNodes.length) body.appendChild(stats);
+
+    if (names.includes("position") && this.config.showLocation && model.position) {
+      const text = model.position.state === "IN_MOTION" ? this.translate("IN_MOTION") : model.position.address;
+      if (text) {
+        const line = el("div", "myskoda-place");
+        line.appendChild(icon("fa-location-dot"));
+        line.appendChild(el("span", "", text));
+        body.appendChild(line);
+      }
+    }
+    return body;
+  },
+
+  _hero({ iconName, value, unit, label, percent, percentText, low, note, cls }) {
+    const hero = el("div", `myskoda-hero${cls ? ` ${cls}` : ""}`);
+    const top = el("div", "myskoda-hero-top");
+    top.appendChild(icon(iconName));
+    const big = el("span", "myskoda-hero-value bright", value);
+    if (unit) big.appendChild(el("span", "myskoda-hero-unit", unit));
+    top.appendChild(big);
+    top.appendChild(el("span", "myskoda-hero-label", label));
+    hero.appendChild(top);
+    if (percent !== null && percent !== undefined && !this._excluded("fuelBar")) {
+      const row = el("div", "myskoda-hero-bar");
+      row.appendChild(bar(percent, "", low ? "low" : ""));
+      row.appendChild(el("span", "myskoda-hero-percent", percentText));
+      hero.appendChild(row);
+    }
+    if (note) hero.appendChild(el("div", "myskoda-hero-note", note));
+    return hero;
+  },
+
+  _fuelHero(fuel) {
+    const notes = [];
+    const secondary = fuel.engines[1];
+    if (secondary && secondary.socPercent !== null) notes.push(`${this.translate("ELECTRIC")} ${secondary.socPercent} %`);
+    if (secondary && secondary.rangeKm !== null) notes.push(`${this._num(secondary.rangeKm)} km`);
+    if (fuel.adBlueRangeKm !== null) notes.push(`AdBlue ${this._num(fuel.adBlueRangeKm)} km`);
+    return this._hero({
+      iconName: "fa-gas-pump",
+      value: fuel.totalRangeKm === null ? "–" : this._num(fuel.totalRangeKm),
+      unit: fuel.totalRangeKm === null ? "" : " km",
+      label: this.translate("RANGE"),
+      percent: fuel.fuelLevelPercent,
+      percentText: fuel.fuelLevelPercent === null ? "" : `${fuel.fuelLevelPercent} %`,
+      low: fuel.fuelLevelPercent !== null && fuel.fuelLevelPercent <= 15,
+      note: notes.join(" · ")
+    });
+  },
+
+  _chargingHero(ch) {
+    const notes = [];
+    if (ch.rangeKm !== null) notes.push(`${this._num(ch.rangeKm)} km`);
+    if (ch.state) notes.push(this.translate(`CHARGING_${ch.state}`, ch.state));
+    if (ch.state === "CHARGING") {
+      if (ch.powerKw !== null) notes.push(`${ch.powerKw} kW`);
+      if (ch.minutesToFull !== null) notes.push(this.translate("FULL_IN", { time: this._duration(ch.minutesToFull) }));
+    } else if (ch.plugConnected !== null) {
+      notes.push(this.translate(ch.plugConnected ? "PLUG_CONNECTED" : "PLUG_DISCONNECTED"));
+    }
+    return this._hero({
+      iconName: ch.state === "CHARGING" ? "fa-bolt" : "fa-battery-half",
+      value: ch.socPercent === null ? "–" : String(ch.socPercent),
+      unit: ch.socPercent === null ? "" : " %",
+      label: this.translate("BATTERY"),
+      percent: ch.socPercent,
+      percentText: ch.targetPercent !== null ? `→ ${ch.targetPercent} %` : "",
+      low: ch.socPercent !== null && ch.socPercent <= 15,
+      note: notes.join(" · "),
+      cls: ch.state === "CHARGING" ? "active" : ""
+    });
+  },
+
+  /** One small icon + value + label column in the display-mode stat row. */
+  _stat(name, model) {
+    let spec = null;
+    if (name === "locks" && model.locks) {
+      const locks = model.locks;
+      const warnings = locks.warnings.filter((w) => w !== "UNLOCKED");
+      spec = {
+        iconName: locks.locked === false ? "fa-lock-open" : "fa-lock",
+        value: locks.locked === true ? this.translate("LOCKED") : locks.locked === false ? this.translate("UNLOCKED") : this.translate("UNKNOWN"),
+        label: warnings.length ? warnings.map((w) => this.translate(`WARN_${w}`, w)).join(" · ") : this.translate("DOORS_LOCK"),
+        cls: locks.locked === false || warnings.length ? "warn" : locks.locked === true ? "ok" : ""
+      };
+    } else if (name === "climate") {
+      const pick = this._climatePick(model);
+      if (pick) {
+        const [labelKey, part, operation] = pick;
+        const remaining = part.active ? this._remainingMinutes(operation) : null;
+        let value = this.translate(`STATE_${part.state}`, part.state);
+        if (remaining !== null) value += ` · ${remaining} min`;
+        else if (part.active && part.estimatedReadyAt) value += ` · ${this._formatTime(part.estimatedReadyAt)}`;
+        spec = { iconName: this._climateIcon(part.state, part.active), value, label: this.translate(labelKey), cls: part.active ? "active" : "" };
+      }
+    } else if (name === "odometer" && model.odometerKm !== null) {
+      spec = { iconName: "fa-road", value: `${this._num(model.odometerKm)} km`, label: this.translate("ODOMETER") };
+    } else if (name === "fuel" && model.fuel && model.fuel.totalRangeKm !== null) {
+      spec = { iconName: "fa-gas-pump", value: `${this._num(model.fuel.totalRangeKm)} km`, label: this.translate("RANGE") };
+    } else if (name === "charging" && model.charging && model.charging.socPercent !== null) {
+      const charging = model.charging.state === "CHARGING";
+      spec = { iconName: charging ? "fa-bolt" : "fa-battery-half", value: `${model.charging.socPercent} %`, label: this.translate("BATTERY"), cls: charging ? "active" : "" };
+    }
+    if (!spec) return null;
+    const stat = el("div", `myskoda-stat${spec.cls ? ` ${spec.cls}` : ""}`);
+    const value = el("div", "myskoda-stat-value");
+    value.appendChild(icon(spec.iconName));
+    value.appendChild(el("span", "", spec.value));
+    stat.appendChild(value);
+    stat.appendChild(el("div", "myskoda-stat-label", spec.label));
+    return stat;
+  },
+
   _tile(iconName, label, value, { cls = "", wide = false, extra = [] } = {}) {
     const tile = el("div", `myskoda-tile${wide ? " wide" : ""}${cls ? ` ${cls}` : ""}`);
     const head = el("div", "myskoda-tile-label");
@@ -457,7 +606,7 @@ Module.register("MMM-MySkoda", {
   _fuelTile(fuel) {
     if (!fuel || (fuel.totalRangeKm === null && fuel.fuelLevelPercent === null)) return null;
     const extra = [];
-    if (fuel.fuelLevelPercent !== null) extra.push(bar(fuel.fuelLevelPercent, `${fuel.fuelLevelPercent} %`, fuel.fuelLevelPercent <= 15 ? "low" : ""));
+    if (fuel.fuelLevelPercent !== null && !this._excluded("fuelBar")) extra.push(bar(fuel.fuelLevelPercent, `${fuel.fuelLevelPercent} %`, fuel.fuelLevelPercent <= 15 ? "low" : ""));
     const notes = [];
     const secondary = fuel.engines[1];
     if (secondary && secondary.socPercent !== null) notes.push(`${this.translate("ELECTRIC")} ${secondary.socPercent} %`);
@@ -478,17 +627,24 @@ Module.register("MMM-MySkoda", {
     return this._tile(locks.locked === false ? "fa-lock-open" : "fa-lock", this.translate("DOORS_LOCK"), value, { cls, extra: [note] });
   },
 
-  _climateTile(model) {
-    // In touch mode the control strip already shows the heater's state.
-    if (this._controlsShown) return null;
+  /** The climate system worth showing: the running one, else the first the car reports. */
+  _climatePick(model) {
     const c = model.climate;
     const candidates = [
       c.auxiliaryHeating && c.auxiliaryHeating.state ? ["AUX_HEATER", c.auxiliaryHeating, "startAuxiliaryHeating"] : null,
       c.activeVentilation && c.activeVentilation.state ? ["VENTILATION", c.activeVentilation, "startActiveVentilation"] : null,
       c.airConditioning && c.airConditioning.state ? ["AIR_CONDITIONING", c.airConditioning, "startAirConditioning"] : null
     ].filter(Boolean);
-    if (!candidates.length) return null;
-    const [labelKey, part, operation] = candidates.find(([, p]) => p.active) || candidates[0];
+    return candidates.find(([, p]) => p.active) || candidates[0] || null;
+  },
+
+  _climateTile(model) {
+    // In touch mode the control strip already shows the heater's state.
+    if (this._controlsShown) return null;
+    const pick = this._climatePick(model);
+    if (!pick) return null;
+    const [labelKey, part, operation] = pick;
+    const c = model.climate;
     const extra = [];
     const wh = c.airConditioning && c.airConditioning.windowHeating;
     if (wh && (wh.front === "ON" || wh.rear === "ON")) {

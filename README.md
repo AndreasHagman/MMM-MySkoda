@@ -4,7 +4,7 @@ A [MagicMirror²](https://magicmirror.builders) module for the **official [MyŠk
 
 - **Status view** (all cars): range and fuel level, locked/unlocked, open doors/windows/trunk/bonnet/sunroof, lights, parking heater / air conditioning / ventilation state, window heating, odometer, parking position, and battery/charging for EVs and plug-in hybrids. A section appears only when your car reports that data.
 - **Touch controls** (`mode: "touch"`): a compact strip to start and stop the **parking heater**, with a duration and *Heating / Ventilation*. In touch mode the whole module is folded into **one round button** showing your car. A green dot means the heater is running, and an orange or red dot means there is a warning. Tap it to open the status and the controls as a **card in the middle of the screen**, made for a 10" touch tablet. It works like the MMM-Spotify-Sonos overlay. Tap outside the card or on × to close it. It also closes after a minute without use. Cars without a heater get air conditioning or ventilation instead, if they support it.
-- **Display mode** (`mode: "display"`): the same status view, read-only, for mirrors without a touch screen.
+- **Display mode** (`mode: "display"`): a read-only, mirror-style view for screens without touch. The range (or battery level) is shown as a big number with a thin fuel bar. Below it is a row of small stats (lock, heater, odometer) and the parked address as a dim line.
 
 The module reads the car's `operations` list from the API and only offers controls the car supports. It never sends parameters the car hasn't listed.
 
@@ -74,6 +74,7 @@ Plain strings also work, but then the key and S-PIN are visible to anything that
 | `pinLock` | `false` | `true` = tapping the car button first shows a **number pad**, centred on the screen. The panel opens only after the right PIN, so visitors can't start the heater and drain the battery. The PIN is checked on the server, never in the browser. After 5 wrong tries the pad is locked for 5 minutes. |
 | `pinCode` | – | PIN for the number pad (4–8 digits). If it is not set, the **S-PIN** is used. Prefer a secret: `pinCode: "${SECRET_SKODA_PANEL_PIN}"`. |
 | `toggleImage` | `null` | Image for that button, e.g. a logo you put at `modules/MMM-MySkoda/my-logo.png`. Default: Škoda's render of your car. |
+| `exclude` | `[]` | Items to hide, e.g. `["position", "odometer", "plate"]`. Possible values: any section (`fuel`, `locks`, `climate`, `odometer`, `position`, `charging`), plus `header` (name line, display mode only), `plate`, `updated` and `fuelBar`. |
 | `sections` | `["fuel","locks","climate","odometer","position","charging"]` | Which status sections to show, and in what order. |
 | `showLocation` | `true` | Show the parked address. Set to `false` to keep it off the mirror. |
 | `showPlate` | `true` | Show the licence plate under the name. |
