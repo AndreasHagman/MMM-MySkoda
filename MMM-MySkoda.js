@@ -6,6 +6,7 @@ Module.register("MMM-MySkoda", {
     vin: null,
     spin: null, // S-PIN, required for the parking heater; prefer "**SECRET_SKODA_SPIN**"
     mode: "touch", // "touch" | "display"
+    width: 420, // px (number) or any CSS width; the module is laid out for a tablet column
     sections: ["fuel", "locks", "climate", "odometer", "position", "charging"],
     showImage: false,
     showLocation: true,
@@ -15,6 +16,9 @@ Module.register("MMM-MySkoda", {
     maxDuration: 60,
     durationStep: 10,
     defaultClimateMode: "HEATING", // "HEATING" | "VENTILATION"
+    controlsCollapsed: true, // hide the heater controls behind the car button in the header
+    controlsAutoClose: 60 * 1000, // ms without a tap before the controls fold away again (0 = never)
+    toggleImage: null, // image for the button, e.g. "modules/MMM-MySkoda/my-logo.png"; default: the car's render
     confirmStart: true,
     confirmTimeout: 4000,
     updateInterval: 15 * 60 * 1000, // min 5 minutes — the API allows ~20 requests/hour
@@ -32,6 +36,8 @@ Module.register("MMM-MySkoda", {
     this.confirmUntil = 0;
     this._confirmTimer = null;
     this._tickTimer = null;
+    this.controlsOpen = !this.config.controlsCollapsed;
+    this._autoCloseTimer = null;
     this.sendSocketNotification("MYSKODA_CONFIG", { identifier: this.identifier, config: this.config });
   },
 
@@ -73,6 +79,7 @@ Module.register("MMM-MySkoda", {
 
   getDom() {
     const root = el("div", `mmm-myskoda mode-${this.config.mode === "display" ? "display" : "touch"}`);
+    if (this.config.width) root.style.width = typeof this.config.width === "number" ? `${this.config.width}px` : this.config.width;
 
     if (this.configError) {
       root.appendChild(this._message("error", this.translate(this.configError)));
@@ -85,17 +92,20 @@ Module.register("MMM-MySkoda", {
 
     const model = this.state.model;
     if (model) {
+      this._hasControls = this.config.mode !== "display" && Boolean(this._controls(model));
+      // A command in flight keeps the controls open so its progress stays visible.
+      this._controlsShown = this._hasControls && (this.controlsOpen || Boolean(this.state.pending));
       root.appendChild(this._header(model));
+      if (this._controlsShown) {
+        const panel = this._climatePanel(model);
+        if (panel) root.appendChild(panel);
+      }
       const grid = el("div", "myskoda-sections");
       for (const name of this.config.sections) {
         const section = this._section(name, model);
         if (section) grid.appendChild(section);
       }
       root.appendChild(grid);
-      if (this.config.mode !== "display") {
-        const panel = this._climatePanel(model);
-        if (panel) root.appendChild(panel);
-      }
     }
 
     const banner = this._banner();
@@ -105,7 +115,9 @@ Module.register("MMM-MySkoda", {
 
   _header(model) {
     const header = el("div", "myskoda-header");
-    if (this.config.showImage && model.renderUrl) {
+    if (this._hasControls && this.config.controlsCollapsed) {
+      header.appendChild(this._toggleButton(model));
+    } else if (this.config.showImage && model.renderUrl) {
       const img = el("img", "myskoda-render");
       img.src = model.renderUrl;
       img.alt = "";
@@ -134,213 +146,265 @@ Module.register("MMM-MySkoda", {
     return header;
   },
 
+  /** Round button with the car (or a custom image) that folds the heater controls in and out. */
+  _toggleButton(model) {
+    const active = this._activeKind(model);
+    const button = el("button", `myskoda-toggle-button${this._controlsShown ? " open" : ""}${active ? " running" : ""}`);
+    button.type = "button";
+    button.setAttribute("aria-expanded", String(this._controlsShown));
+    button.setAttribute("aria-label", this.translate(this._controlsShown ? "HIDE_CONTROLS" : "SHOW_CONTROLS"));
+    const src = this.config.toggleImage || model.renderUrl;
+    if (src) {
+      const img = el("img", "myskoda-toggle-image");
+      img.src = src;
+      img.alt = "";
+      img.addEventListener("error", () => img.replaceWith(icon("fa-car-side")));
+      button.appendChild(img);
+    } else {
+      button.appendChild(icon("fa-car-side"));
+    }
+    if (active) button.appendChild(el("span", "myskoda-toggle-dot"));
+    button.addEventListener("click", () => this._setControlsOpen(!this._controlsShown));
+    return button;
+  },
+
+  _setControlsOpen(open) {
+    this.controlsOpen = open;
+    if (!open) this._resetConfirm();
+    this._touchControls();
+    this.updateDom(0);
+  },
+
+  /** Restart the auto-close countdown after any tap in the controls. */
+  _touchControls() {
+    clearTimeout(this._autoCloseTimer);
+    this._autoCloseTimer = null;
+    if (!this.controlsOpen || !this.config.controlsCollapsed || !(this.config.controlsAutoClose > 0)) return;
+    this._autoCloseTimer = setTimeout(() => {
+      this._autoCloseTimer = null;
+      if (this.state && this.state.pending) return this._touchControls();
+      this.controlsOpen = false;
+      this._resetConfirm();
+      this.updateDom(0);
+    }, this.config.controlsAutoClose);
+  },
+
   _section(name, model) {
     switch (name) {
       case "fuel":
-        return this._fuelSection(model.fuel);
+        return this._fuelTile(model.fuel);
       case "locks":
-        return this._locksSection(model.locks);
+        return this._locksTile(model.locks);
       case "climate":
-        return this._climateSection(model);
+        return this._climateTile(model);
       case "odometer":
-        return model.odometerKm === null ? null : this._row("fa-road", this.translate("ODOMETER"), `${this._num(model.odometerKm)} km`);
+        return model.odometerKm === null ? null : this._tile("fa-road", this.translate("ODOMETER"), `${this._num(model.odometerKm)} km`);
       case "position":
-        return this.config.showLocation ? this._positionSection(model.position) : null;
+        return this.config.showLocation ? this._positionTile(model.position) : null;
       case "charging":
-        return this._chargingSection(model.charging);
+        return this._chargingTile(model.charging);
       default:
         return null;
     }
   },
 
-  _fuelSection(fuel) {
+  _tile(iconName, label, value, { cls = "", wide = false, extra = [] } = {}) {
+    const tile = el("div", `myskoda-tile${wide ? " wide" : ""}${cls ? ` ${cls}` : ""}`);
+    const head = el("div", "myskoda-tile-label");
+    head.appendChild(icon(iconName));
+    head.appendChild(el("span", "", label));
+    tile.appendChild(head);
+    tile.appendChild(el("div", "myskoda-tile-value", value));
+    for (const node of extra) if (node) tile.appendChild(node);
+    return tile;
+  },
+
+  _note(text, cls) {
+    return el("div", `myskoda-tile-note${cls ? ` ${cls}` : ""}`, text);
+  },
+
+  _fuelTile(fuel) {
     if (!fuel || (fuel.totalRangeKm === null && fuel.fuelLevelPercent === null)) return null;
-    const section = el("div", "myskoda-section myskoda-fuel");
-    const top = el("div", "myskoda-row");
-    top.appendChild(icon("fa-gas-pump"));
-    top.appendChild(el("span", "myskoda-label", this.translate("RANGE")));
-    top.appendChild(el("span", "myskoda-value bright", fuel.totalRangeKm === null ? "–" : `${this._num(fuel.totalRangeKm)} km`));
-    section.appendChild(top);
-    if (fuel.fuelLevelPercent !== null) section.appendChild(bar(fuel.fuelLevelPercent, `${fuel.fuelLevelPercent} %`, fuel.fuelLevelPercent <= 15 ? "low" : ""));
+    const extra = [];
+    if (fuel.fuelLevelPercent !== null) extra.push(bar(fuel.fuelLevelPercent, `${fuel.fuelLevelPercent} %`, fuel.fuelLevelPercent <= 15 ? "low" : ""));
+    const notes = [];
     const secondary = fuel.engines[1];
-    if (secondary && (secondary.socPercent !== null || secondary.rangeKm !== null)) {
-      const parts = [];
-      if (secondary.socPercent !== null) parts.push(`${secondary.socPercent} %`);
-      if (secondary.rangeKm !== null) parts.push(`${this._num(secondary.rangeKm)} km`);
-      section.appendChild(this._row("fa-bolt", this.translate("ELECTRIC"), parts.join(" · "), "small"));
-    }
-    if (fuel.adBlueRangeKm !== null) section.appendChild(this._row("fa-droplet", "AdBlue", `${this._num(fuel.adBlueRangeKm)} km`, "small"));
-    return section;
+    if (secondary && secondary.socPercent !== null) notes.push(`${this.translate("ELECTRIC")} ${secondary.socPercent} %`);
+    if (secondary && secondary.rangeKm !== null) notes.push(`${this._num(secondary.rangeKm)} km`);
+    if (fuel.adBlueRangeKm !== null) notes.push(`AdBlue ${this._num(fuel.adBlueRangeKm)} km`);
+    if (notes.length) extra.push(this._note(notes.join(" · ")));
+    return this._tile("fa-gas-pump", this.translate("RANGE"), fuel.totalRangeKm === null ? "–" : `${this._num(fuel.totalRangeKm)} km`, { extra });
   },
 
-  _locksSection(locks) {
+  _locksTile(locks) {
     if (!locks) return null;
-    const section = el("div", "myskoda-section myskoda-locks");
-    const lockedText = locks.locked === true ? this.translate("LOCKED") : locks.locked === false ? this.translate("UNLOCKED") : this.translate("UNKNOWN");
-    const row = this._row(locks.locked === false ? "fa-lock-open" : "fa-lock", this.translate("DOORS_LOCK"), lockedText);
-    if (locks.locked === false) row.classList.add("myskoda-warn");
-    if (locks.locked === true) row.classList.add("myskoda-ok");
-    section.appendChild(row);
-
+    const value = locks.locked === true ? this.translate("LOCKED") : locks.locked === false ? this.translate("UNLOCKED") : this.translate("UNKNOWN");
     const warnings = locks.warnings.filter((w) => w !== "UNLOCKED");
-    const chips = el("div", "myskoda-chips");
-    if (warnings.length) {
-      for (const w of warnings) chips.appendChild(chip(this.translate(`WARN_${w}`, w), "warn"));
-    } else if (locks.doors || locks.windows) {
-      chips.appendChild(chip(this.translate("ALL_CLOSED"), "ok"));
-    }
-    if (chips.childNodes.length) section.appendChild(chips);
-    return section;
+    let note = null;
+    if (warnings.length) note = this._note(warnings.map((w) => this.translate(`WARN_${w}`, w)).join(" · "), "myskoda-warn-text");
+    else if (locks.doors || locks.windows) note = this._note(this.translate("ALL_CLOSED"));
+    const cls = locks.locked === false || warnings.length ? "warn" : locks.locked === true ? "ok" : "";
+    return this._tile(locks.locked === false ? "fa-lock-open" : "fa-lock", this.translate("DOORS_LOCK"), value, { cls, extra: [note] });
   },
 
-  _climateSection(model) {
+  _climateTile(model) {
+    // In touch mode the control strip already shows the heater's state.
+    if (this._controlsShown) return null;
     const c = model.climate;
-    const rows = [];
-    if (c.auxiliaryHeating && c.auxiliaryHeating.state) {
-      rows.push(this._climateRow(c.auxiliaryHeating.active ? (c.auxiliaryHeating.state === "VENTILATION" ? "fa-fan" : "fa-fire") : "fa-fire", this.translate("AUX_HEATER"), c.auxiliaryHeating, "startAuxiliaryHeating"));
+    const candidates = [
+      c.auxiliaryHeating && c.auxiliaryHeating.state ? ["AUX_HEATER", c.auxiliaryHeating, "startAuxiliaryHeating"] : null,
+      c.activeVentilation && c.activeVentilation.state ? ["VENTILATION", c.activeVentilation, "startActiveVentilation"] : null,
+      c.airConditioning && c.airConditioning.state ? ["AIR_CONDITIONING", c.airConditioning, "startAirConditioning"] : null
+    ].filter(Boolean);
+    if (!candidates.length) return null;
+    const [labelKey, part, operation] = candidates.find(([, p]) => p.active) || candidates[0];
+    const extra = [];
+    const wh = c.airConditioning && c.airConditioning.windowHeating;
+    if (wh && (wh.front === "ON" || wh.rear === "ON")) {
+      const which = [wh.front === "ON" ? this.translate("FRONT") : null, wh.rear === "ON" ? this.translate("REAR") : null].filter(Boolean).join(" + ");
+      extra.push(this._note(`${this.translate("WINDOW_HEATING")}: ${which}`));
     }
-    if (c.activeVentilation && c.activeVentilation.state) {
-      rows.push(this._climateRow("fa-fan", this.translate("VENTILATION"), c.activeVentilation, "startActiveVentilation"));
-    }
-    if (c.airConditioning && c.airConditioning.state) {
-      rows.push(this._climateRow(c.airConditioning.state === "COOLING" ? "fa-snowflake" : "fa-temperature-half", this.translate("AIR_CONDITIONING"), c.airConditioning, "startAirConditioning"));
-      const wh = c.airConditioning.windowHeating;
-      if (wh && (wh.front === "ON" || wh.rear === "ON")) {
-        const which = [wh.front === "ON" ? this.translate("FRONT") : null, wh.rear === "ON" ? this.translate("REAR") : null].filter(Boolean).join(" + ");
-        rows.push(this._row("fa-temperature-arrow-up", this.translate("WINDOW_HEATING"), which, "small"));
-      }
-    }
-    if (!rows.length) return null;
-    const section = el("div", "myskoda-section myskoda-climate");
-    rows.forEach((r) => section.appendChild(r));
-    return section;
+    return this._tile(this._climateIcon(part.state, part.active), this.translate(labelKey), this._climateText(part, operation), { cls: part.active ? "active" : "", extra });
   },
 
-  _climateRow(iconName, label, part, operation) {
+  _climateText(part, operation) {
     let text = this.translate(`STATE_${part.state}`, part.state);
     const remaining = part.active ? this._remainingMinutes(operation) : null;
     if (remaining !== null) text += ` · ${this.translate("MINUTES_LEFT", { min: remaining })}`;
     else if (part.active && part.estimatedReadyAt) text += ` · ${this.translate("READY_AT", { time: this._formatTime(part.estimatedReadyAt) })}`;
     if (part.targetTemperature) text += ` · ${this._temp(part.targetTemperature)}`;
-    const row = this._row(iconName, label, text);
-    if (part.active) row.classList.add("myskoda-active");
-    return row;
+    return text;
   },
 
-  _positionSection(position) {
+  _climateIcon(state, active) {
+    if (state === "VENTILATION") return active ? "fa-fan fa-spin" : "fa-fan";
+    if (state === "COOLING") return "fa-snowflake";
+    return "fa-fire";
+  },
+
+  _positionTile(position) {
     if (!position) return null;
     const text = position.state === "IN_MOTION" ? this.translate("IN_MOTION") : position.address;
     if (!text) return null;
-    const row = this._row("fa-location-dot", this.translate("PARKED_AT"), text, "small");
-    row.classList.add("myskoda-position");
-    return row;
+    return this._tile("fa-location-dot", this.translate("PARKED_AT"), text, { wide: true, cls: "position" });
   },
 
-  _chargingSection(ch) {
+  _chargingTile(ch) {
     if (!ch || (ch.socPercent === null && ch.state === null)) return null;
-    const section = el("div", "myskoda-section myskoda-charging");
-    const parts = [];
-    if (ch.rangeKm !== null) parts.push(`${this._num(ch.rangeKm)} km`);
-    if (ch.state) parts.push(this.translate(`CHARGING_${ch.state}`, ch.state));
-    section.appendChild(this._row(ch.state === "CHARGING" ? "fa-bolt" : "fa-battery-half", this.translate("BATTERY"), parts.join(" · ") || "–"));
-    if (ch.socPercent !== null) section.appendChild(bar(ch.socPercent, `${ch.socPercent} %${ch.targetPercent !== null ? ` / ${ch.targetPercent} %` : ""}`, ch.socPercent <= 15 ? "low" : ""));
+    const extra = [];
+    if (ch.socPercent !== null) extra.push(bar(ch.socPercent, ch.targetPercent !== null ? `→ ${ch.targetPercent} %` : "", ch.socPercent <= 15 ? "low" : ""));
+    const notes = [];
+    if (ch.rangeKm !== null) notes.push(`${this._num(ch.rangeKm)} km`);
+    if (ch.state) notes.push(this.translate(`CHARGING_${ch.state}`, ch.state));
     if (ch.state === "CHARGING") {
-      const extra = [];
-      if (ch.powerKw !== null) extra.push(`${ch.powerKw} kW`);
-      if (ch.minutesToFull !== null) extra.push(this.translate("FULL_IN", { time: this._duration(ch.minutesToFull) }));
-      if (extra.length) section.appendChild(el("div", "myskoda-detail xsmall dimmed", extra.join(" · ")));
+      if (ch.powerKw !== null) notes.push(`${ch.powerKw} kW`);
+      if (ch.minutesToFull !== null) notes.push(this.translate("FULL_IN", { time: this._duration(ch.minutesToFull) }));
     } else if (ch.plugConnected !== null) {
-      section.appendChild(el("div", "myskoda-detail xsmall dimmed", this.translate(ch.plugConnected ? "PLUG_CONNECTED" : "PLUG_DISCONNECTED")));
+      notes.push(this.translate(ch.plugConnected ? "PLUG_CONNECTED" : "PLUG_DISCONNECTED"));
     }
-    return section;
+    if (notes.length) extra.push(this._note(notes.join(" · ")));
+    return this._tile(ch.state === "CHARGING" ? "fa-bolt" : "fa-battery-half", this.translate("BATTERY"), ch.socPercent === null ? "–" : `${ch.socPercent} %`, { extra, cls: ch.state === "CHARGING" ? "active" : "" });
   },
 
-  // ------------------------------------------------------------------ touch panel
+  // ------------------------------------------------------------------ touch controls
 
-  _climatePanel(model) {
+  /** What the control strip can offer, or null when the car has nothing to control. */
+  _controls(model) {
     const caps = model.capabilities;
     const heater = caps.auxiliaryHeating;
     const canVentilate = (heater && caps.auxiliaryHeatingStartMode) || caps.activeVentilation;
     const ac = !heater && caps.airConditioning;
     if (!heater && !canVentilate && !ac) return null;
+    return { caps, heater, canVentilate, ac };
+  },
+
+  _climatePanel(model) {
+    const ctl = this._controls(model);
+    if (!ctl) return null;
+    const { caps, heater, canVentilate, ac } = ctl;
     if (!canVentilate && this.climateMode === "VENTILATION") this.climateMode = "HEATING";
     if (!heater && !ac && canVentilate) this.climateMode = "VENTILATION";
 
     const pending = this.state.pending;
     const active = this._activeKind(model);
-    const running = Boolean(active);
     const usesDuration = heater && !(this.climateMode === "VENTILATION" && !caps.auxiliaryHeatingStartMode);
 
-    const panel = el("div", "myskoda-panel");
-    panel.appendChild(el("div", "myskoda-panel-title", this.translate(heater ? "AUX_HEATER" : ac ? "AIR_CONDITIONING" : "VENTILATION")));
+    const panel = el("div", `myskoda-control${active ? " running" : ""}`);
 
-    if (usesDuration && !running) panel.appendChild(this._durationDial());
-    if (running) panel.appendChild(this._runningDial(model, active));
-
-    if (canVentilate && (heater || ac) && !running) {
-      const toggle = el("div", "myskoda-toggle");
-      toggle.appendChild(el("div", "myskoda-toggle-label xsmall dimmed", this.translate("CHOOSE_OPTION")));
-      const pills = el("div", "myskoda-pills");
-      for (const mode of ["HEATING", "VENTILATION"]) {
-        const pill = el("button", `myskoda-pill${this.climateMode === mode ? " selected" : ""}`, this.translate(mode === "HEATING" ? (ac ? "MODE_CLIMATE" : "MODE_HEATING") : "MODE_VENTILATION"));
-        pill.type = "button";
-        pill.disabled = Boolean(pending);
-        pill.addEventListener("click", () => {
-          this.climateMode = mode;
-          this._resetConfirm();
-          this.updateDom(0);
-        });
-        pills.appendChild(pill);
-      }
-      toggle.appendChild(pills);
-      panel.appendChild(toggle);
+    const top = el("div", "myskoda-control-row");
+    const title = el("div", "myskoda-control-title");
+    title.appendChild(icon(active ? this._climateIcon(active.state, true) : heater ? "fa-fire" : ac ? "fa-temperature-half" : "fa-fan"));
+    title.appendChild(el("span", "", this.translate(heater ? "AUX_HEATER" : ac ? "AIR_CONDITIONING" : "VENTILATION")));
+    top.appendChild(title);
+    if (active) {
+      top.appendChild(el("div", "myskoda-control-status", this._climateText(model.climate[active.kind], active.operation)));
+    } else if (canVentilate && (heater || ac)) {
+      top.appendChild(this._modeSwitch(ac, pending));
+    } else {
+      const off = model.climate.auxiliaryHeating || model.climate.airConditioning || model.climate.activeVentilation;
+      if (off && off.state) top.appendChild(el("div", "myskoda-control-status dimmed", this.translate(`STATE_${off.state}`, off.state)));
     }
+    panel.appendChild(top);
 
-    if (heater && !running && !caps.auxiliaryHeatingTargetTemperature && this.climateMode === "HEATING") {
-      panel.appendChild(el("div", "myskoda-hint xsmall dimmed", this.translate("TEMP_HINT")));
+    const bottom = el("div", "myskoda-control-row");
+    if (active) {
+      const fraction = this._runFraction(active.operation);
+      bottom.appendChild(fraction === null ? el("div", "myskoda-control-spacer") : bar(fraction * 100, "", "run"));
+    } else if (usesDuration) {
+      bottom.appendChild(this._stepper(pending));
+    } else {
+      bottom.appendChild(el("div", "myskoda-control-spacer"));
     }
+    bottom.appendChild(this._actionButton(Boolean(active), pending));
+    panel.appendChild(bottom);
 
-    panel.appendChild(this._actionButton(running, pending));
-    if (heater && !this.state.hasSpin) panel.appendChild(el("div", "myskoda-hint xsmall myskoda-warn-text", this.translate("ERROR_NO_SPIN")));
+    if (heater && !this.state.hasSpin) panel.appendChild(this._note(this.translate("ERROR_NO_SPIN"), "myskoda-warn-text"));
     return panel;
   },
 
-  _durationDial() {
+  _modeSwitch(ac, pending) {
+    const seg = el("div", "myskoda-segment");
+    for (const mode of ["HEATING", "VENTILATION"]) {
+      const b = el("button", `myskoda-segment-option${this.climateMode === mode ? " selected" : ""}`, this.translate(mode === "HEATING" ? (ac ? "MODE_CLIMATE" : "MODE_HEATING") : "MODE_VENTILATION"));
+      b.type = "button";
+      b.disabled = Boolean(pending);
+      b.addEventListener("click", () => {
+        this.climateMode = mode;
+        this._resetConfirm();
+        this._touchControls();
+        this.updateDom(0);
+      });
+      seg.appendChild(b);
+    }
+    return seg;
+  },
+
+  _stepper(pending) {
     const { minDuration, maxDuration, durationStep } = this.config;
-    const wrap = el("div", "myskoda-dial");
-    wrap.appendChild(ring((this.duration - 0) / maxDuration));
-    const center = el("div", "myskoda-dial-center");
-    center.appendChild(el("div", "myskoda-dial-caption xsmall", this.translate("SET_DURATION")));
-    const controls = el("div", "myskoda-dial-controls");
+    const wrap = el("div", "myskoda-stepper");
     const minus = el("button", "myskoda-step", "−");
     minus.type = "button";
     minus.setAttribute("aria-label", this.translate("LESS"));
-    minus.disabled = this.duration <= minDuration || Boolean(this.state.pending);
+    minus.disabled = this.duration <= minDuration || Boolean(pending);
     minus.addEventListener("click", () => this._setDuration(this.duration - durationStep));
     const plus = el("button", "myskoda-step", "+");
     plus.type = "button";
     plus.setAttribute("aria-label", this.translate("MORE"));
-    plus.disabled = this.duration >= maxDuration || Boolean(this.state.pending);
+    plus.disabled = this.duration >= maxDuration || Boolean(pending);
     plus.addEventListener("click", () => this._setDuration(this.duration + durationStep));
-    controls.appendChild(minus);
-    controls.appendChild(el("div", "myskoda-dial-value bright", `${this.duration} min`));
-    controls.appendChild(plus);
-    center.appendChild(controls);
-    wrap.appendChild(center);
+    wrap.appendChild(minus);
+    wrap.appendChild(el("div", "myskoda-stepper-value bright", `${this.duration} min`));
+    wrap.appendChild(plus);
     return wrap;
   },
 
-  _runningDial(model, active) {
-    const wrap = el("div", "myskoda-dial running");
-    const remaining = this._remainingMinutes(active.operation);
-    const total = this.state.lastCommand && this.state.lastCommand.durationMinutes;
-    wrap.appendChild(ring(remaining !== null && total ? remaining / total : 1, true));
-    const center = el("div", "myskoda-dial-center");
-    center.appendChild(icon(active.state === "VENTILATION" ? "fa-fan fa-spin myskoda-dial-icon" : active.kind === "airConditioning" && active.state === "COOLING" ? "fa-snowflake myskoda-dial-icon" : "fa-fire myskoda-dial-icon"));
-    center.appendChild(el("div", "myskoda-dial-value bright", remaining !== null ? `${remaining} min` : this.translate(`STATE_${active.state}`, active.state)));
-    center.appendChild(el("div", "myskoda-dial-caption xsmall", remaining !== null ? this.translate(`STATE_${active.state}`, active.state) : this.translate("RUNNING")));
-    wrap.appendChild(center);
-    return wrap;
+  /** Share of the run left (0..1), only for runs started from this mirror. */
+  _runFraction(operation) {
+    const lc = this.state && this.state.lastCommand;
+    if (!lc || lc.operation !== operation || !lc.durationMinutes) return null;
+    const total = lc.durationMinutes * 60000;
+    const left = lc.startedAt + total - Date.now();
+    return left > 0 ? left / total : null;
   },
 
   _actionButton(running, pending) {
@@ -356,13 +420,17 @@ Module.register("MMM-MySkoda", {
     if (running) {
       button.classList.add("stop");
       button.textContent = this.translate("STOP");
-      button.addEventListener("click", () => this.sendSocketNotification("MYSKODA_STOP", { identifier: this.identifier }));
+      button.addEventListener("click", () => {
+        this._touchControls();
+        this.sendSocketNotification("MYSKODA_STOP", { identifier: this.identifier });
+      });
       return button;
     }
     const confirming = this.config.confirmStart && Date.now() < this.confirmUntil;
     button.textContent = this.translate(confirming ? "CONFIRM_START" : "START");
     if (confirming) button.classList.add("confirm");
     button.addEventListener("click", () => {
+      this._touchControls();
       if (this.config.confirmStart && Date.now() >= this.confirmUntil) {
         this.confirmUntil = Date.now() + this.config.confirmTimeout;
         clearTimeout(this._confirmTimer);
@@ -396,14 +464,6 @@ Module.register("MMM-MySkoda", {
   },
 
   // ------------------------------------------------------------------ helpers
-
-  _row(iconName, label, value, size) {
-    const row = el("div", `myskoda-row${size ? ` ${size}` : ""}`);
-    row.appendChild(icon(iconName));
-    row.appendChild(el("span", "myskoda-label", label));
-    row.appendChild(el("span", "myskoda-value", value));
-    return row;
-  },
 
   _message(level, text) {
     const box = el("div", `myskoda-message ${level} small`);
@@ -449,6 +509,7 @@ Module.register("MMM-MySkoda", {
   _setDuration(value) {
     this.duration = this._clampDuration(value);
     this._resetConfirm();
+    this._touchControls();
     this.updateDom(0);
   },
 
@@ -462,6 +523,11 @@ Module.register("MMM-MySkoda", {
   _isStale(iso) {
     if (!iso) return false;
     return Date.now() - Date.parse(iso) > this.config.staleAfter;
+  },
+
+  /** Follows MagicMirror's global `timeFormat` (12 or 24); defaults to 24-hour. */
+  _hourCycle() {
+    return typeof config !== "undefined" && config && Number(config.timeFormat) === 12 ? "h12" : "h23";
   },
 
   _locale() {
@@ -479,7 +545,7 @@ Module.register("MMM-MySkoda", {
   _formatTime(value) {
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return "";
-    return d.toLocaleTimeString(this._locale(), { hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleTimeString(this._locale(), { hour: "2-digit", minute: "2-digit", hourCycle: this._hourCycle() });
   },
 
   _formatWhen(value) {
@@ -492,7 +558,7 @@ Module.register("MMM-MySkoda", {
   _duration(minutes) {
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
-    return h ? `${h} t ${m} min` : `${m} min`;
+    return h ? `${h} h ${m} min` : `${m} min`;
   }
 });
 
@@ -512,10 +578,6 @@ function icon(name) {
   return i;
 }
 
-function chip(text, level) {
-  return el("span", `myskoda-chip ${level}`, text);
-}
-
 function bar(percent, label, modifier) {
   const wrap = el("div", `myskoda-bar${modifier ? ` ${modifier}` : ""}`);
   const fill = el("div", "myskoda-bar-fill");
@@ -523,29 +585,4 @@ function bar(percent, label, modifier) {
   wrap.appendChild(fill);
   wrap.appendChild(el("span", "myskoda-bar-label xsmall", label));
   return wrap;
-}
-
-/** 270° arc gauge, like the MyŠkoda app's duration ring. */
-function ring(fraction, running) {
-  const NS = "http://www.w3.org/2000/svg";
-  const r = 88;
-  const circumference = 2 * Math.PI * r;
-  const sweep = circumference * 0.75;
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("viewBox", "0 0 200 200");
-  svg.setAttribute("class", `myskoda-ring${running ? " running" : ""}`);
-  svg.setAttribute("aria-hidden", "true");
-  const make = (cls, length) => {
-    const c = document.createElementNS(NS, "circle");
-    c.setAttribute("cx", "100");
-    c.setAttribute("cy", "100");
-    c.setAttribute("r", String(r));
-    c.setAttribute("class", cls);
-    c.setAttribute("stroke-dasharray", `${length} ${circumference}`);
-    c.setAttribute("transform", "rotate(135 100 100)");
-    return c;
-  };
-  svg.appendChild(make("myskoda-ring-track", sweep));
-  svg.appendChild(make("myskoda-ring-value", sweep * Math.max(0, Math.min(1, fraction))));
-  return svg;
 }

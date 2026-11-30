@@ -3,7 +3,7 @@
 A [MagicMirror²](https://magicmirror.builders) module for the **official [MyŠkoda Public API](https://public.api.connect.skoda-auto.cz/docs)**.
 
 - **Status view** (all cars): range and fuel level, locked/unlocked, open doors/windows/trunk/bonnet/sunroof, lights, parking heater / air conditioning / ventilation state, window heating, odometer, parking position, and battery/charging for EVs and plug-in hybrids. A section appears only when your car reports that data.
-- **Touch panel** (`mode: "touch"`): start and stop the **parking heater** with a duration and *Heating / Ventilation*, styled after the app's "Parking heater" screen. Cars without a heater get air conditioning or ventilation instead, if they support it.
+- **Touch controls** (`mode: "touch"`): a compact strip to start and stop the **parking heater**, with a duration and *Heating / Ventilation*. The strip is hidden behind a round button showing your car, and closes again after a minute without use. Cars without a heater get air conditioning or ventilation instead, if they support it.
 - **Display mode** (`mode: "display"`): the same status view, read-only, for mirrors without a touch screen.
 
 The module reads the car's `operations` list from the API and only offers controls the car supports. It never sends parameters the car hasn't listed.
@@ -68,6 +68,10 @@ Plain strings also work, but then the key and S-PIN are visible to anything that
 | `vin` | – | **Required.** Vehicle identification number. |
 | `spin` | – | S-PIN. Required for the parking heater; without it the Start button explains why it can't start. |
 | `mode` | `"touch"` | `"touch"` = status and controls, `"display"` = status only. |
+| `width` | `420` | Module width: a number in px, or any CSS width. The layout is a two-column tile grid for a tablet column. |
+| `controlsCollapsed` | `true` | Hide the heater controls behind the car button in the header. Set to `false` to always show them. |
+| `controlsAutoClose` | `60000` | Milliseconds without a tap before the controls close again. `0` = never. |
+| `toggleImage` | `null` | Image for that button, e.g. a logo you put at `modules/MMM-MySkoda/my-logo.png`. Default: Škoda's render of your car. |
 | `sections` | `["fuel","locks","climate","odometer","position","charging"]` | Which status sections to show, and in what order. |
 | `showLocation` | `true` | Show the parked address. Set to `false` to keep it off the mirror. |
 | `showPlate` | `true` | Show the licence plate under the name. |
@@ -82,7 +86,7 @@ Plain strings also work, but then the key and S-PIN are visible to anything that
 | `keyExpiryWarningDays` | `14` | Show a warning this many days before the key expires. |
 | `staleAfter` | `21600000` (6 h) | Mark the "updated" time in orange when the car's data is older than this. |
 
-The language follows MagicMirror's global `language` setting. English (`en`) and Norwegian (`nb`) are included.
+Times use a 24-hour clock unless MagicMirror's global `timeFormat` is `12`. The language follows MagicMirror's global `language` setting. English (`en`) and Norwegian (`nb`) are included.
 
 ## How it behaves
 
