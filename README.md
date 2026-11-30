@@ -9,6 +9,9 @@ A [MagicMirror²](https://magicmirror.builders) module for the **official [MyŠk
 The module reads the car's `operations` list from the API and only offers controls the car supports. It never sends parameters the car hasn't listed.
 
 > The MyŠkoda Public API is for **personal, non-commercial use only** (Škoda's terms). This module is a personal hobby project and is not affiliated with Škoda Auto.
+>
+> <img width="439" height="265" alt="image" src="https://github.com/user-attachments/assets/a30cb195-4c75-4db8-8a1f-ac4e8761a801" />
+
 
 ## Installation
 
