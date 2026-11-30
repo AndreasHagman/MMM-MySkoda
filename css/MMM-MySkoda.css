@@ -1,0 +1,405 @@
+/* MMM-MySkoda — colours echo the MyŠkoda app (dark surface, mint accent). */
+
+.mmm-myskoda {
+  --myskoda-accent: #78faae;
+  --myskoda-accent-dim: rgb(120 250 174 / 18%);
+  --myskoda-warn: #ffb547;
+  --myskoda-error: #ff6b6b;
+  --myskoda-surface: rgb(255 255 255 / 6%);
+  --myskoda-border: rgb(255 255 255 / 14%);
+  --myskoda-track: rgb(255 255 255 / 14%);
+  --myskoda-text-dim: #999;
+
+  width: 340px;
+  max-width: 100%;
+  text-align: left;
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.mmm-myskoda.mode-display {
+  width: 300px;
+}
+
+:where(.mmm-myskoda) button {
+  font-family: inherit;
+  color: inherit;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+:where(.mmm-myskoda) button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+/* ---------- header ---------- */
+
+.myskoda-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.myskoda-render {
+  width: 88px;
+  height: auto;
+}
+
+.myskoda-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.myskoda-name {
+  font-size: 22px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.myskoda-stale {
+  color: var(--myskoda-warn);
+}
+
+.myskoda-icon-button {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1px solid var(--myskoda-border);
+  background: transparent;
+  font-size: 20px;
+}
+
+.myskoda-icon-button:active:not(:disabled) {
+  background: var(--myskoda-surface);
+}
+
+/* ---------- status rows ---------- */
+
+.myskoda-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.myskoda-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.myskoda-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.myskoda-row.small {
+  font-size: 15px;
+}
+
+.myskoda-icon {
+  width: 1.25em;
+  text-align: center;
+  color: var(--myskoda-text-dim);
+  flex: none;
+}
+
+.myskoda-label {
+  color: var(--myskoda-text-dim);
+  flex: none;
+}
+
+.myskoda-value {
+  margin-left: auto;
+  text-align: right;
+  min-width: 0;
+}
+
+.myskoda-position .myskoda-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.myskoda-ok .myskoda-icon {
+  color: var(--myskoda-accent);
+}
+
+.myskoda-warn .myskoda-icon,
+.myskoda-warn .myskoda-value,
+.myskoda-warn-text {
+  color: var(--myskoda-warn);
+}
+
+.myskoda-active .myskoda-icon,
+.myskoda-active .myskoda-value {
+  color: var(--myskoda-accent);
+}
+
+.myskoda-detail {
+  padding-left: calc(1.25em + 10px);
+}
+
+.myskoda-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: calc(1.25em + 10px);
+}
+
+.myskoda-chip {
+  font-size: 13px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid currentcolor;
+}
+
+.myskoda-chip.ok {
+  color: var(--myskoda-accent);
+}
+
+.myskoda-chip.warn {
+  color: var(--myskoda-warn);
+}
+
+.myskoda-bar {
+  position: relative;
+  height: 18px;
+  margin-left: calc(1.25em + 10px);
+  border-radius: 9px;
+  background: var(--myskoda-track);
+  overflow: hidden;
+}
+
+.myskoda-bar-fill {
+  height: 100%;
+  background: var(--myskoda-accent);
+  opacity: 0.75;
+}
+
+.myskoda-bar.low .myskoda-bar-fill {
+  background: var(--myskoda-warn);
+}
+
+.myskoda-bar-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 8px;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* ---------- touch panel ---------- */
+
+.myskoda-panel {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--myskoda-surface);
+  border: 1px solid var(--myskoda-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.myskoda-panel-title {
+  align-self: flex-start;
+  font-size: 18px;
+  color: #fff;
+}
+
+.myskoda-dial {
+  position: relative;
+  width: 260px;
+  height: 260px;
+}
+
+.myskoda-ring {
+  width: 100%;
+  height: 100%;
+}
+
+.myskoda-ring circle {
+  fill: none;
+  stroke-width: 14;
+  stroke-linecap: round;
+}
+
+.myskoda-ring-track {
+  stroke: var(--myskoda-track);
+}
+
+.myskoda-ring-value {
+  stroke: #ddd;
+  transition: stroke-dasharray 0.3s ease;
+}
+
+.myskoda-ring.running .myskoda-ring-value {
+  stroke: var(--myskoda-accent);
+}
+
+.myskoda-dial-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.myskoda-dial-caption {
+  color: #ccc;
+}
+
+.myskoda-dial-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.myskoda-dial-value {
+  font-size: 30px;
+  font-weight: 600;
+  min-width: 3.3em;
+  text-align: center;
+}
+
+.myskoda-dial-icon {
+  font-size: 30px;
+  color: var(--myskoda-accent);
+  width: auto;
+}
+
+.myskoda-step {
+  width: 50px;
+  height: 50px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid #bbb;
+  background: transparent;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.myskoda-step:active:not(:disabled) {
+  background: var(--myskoda-surface);
+}
+
+.myskoda-toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.myskoda-pills {
+  display: flex;
+  gap: 8px;
+}
+
+.myskoda-pill {
+  min-height: 52px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 1px solid var(--myskoda-border);
+  background: transparent;
+  font-size: 17px;
+}
+
+.myskoda-pill.selected {
+  border-color: var(--myskoda-accent);
+  background: var(--myskoda-accent-dim);
+  color: #fff;
+}
+
+.myskoda-hint {
+  text-align: center;
+  max-width: 280px;
+}
+
+.myskoda-action {
+  width: 100%;
+  min-height: 64px;
+  border-radius: 999px;
+  border: none;
+  background: var(--myskoda-accent);
+  color: #0b1f14 !important;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.myskoda-action:active:not(:disabled) {
+  filter: brightness(0.9);
+}
+
+.myskoda-action.confirm {
+  background: #fff;
+  animation: myskoda-pulse 1s ease-in-out infinite;
+}
+
+.myskoda-action.stop {
+  background: transparent;
+  border: 2px solid var(--myskoda-accent);
+  color: var(--myskoda-accent) !important;
+}
+
+.myskoda-action.pending {
+  opacity: 0.7;
+}
+
+@keyframes myskoda-pulse {
+  50% {
+    filter: brightness(0.8);
+  }
+}
+
+/* ---------- messages ---------- */
+
+.myskoda-message {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid currentcolor;
+}
+
+.myskoda-message .myskoda-icon {
+  color: inherit;
+  padding-top: 2px;
+}
+
+.myskoda-message.info {
+  color: #ccc;
+  border-color: var(--myskoda-border);
+}
+
+.myskoda-message.warn {
+  color: var(--myskoda-warn);
+}
+
+.myskoda-message.error {
+  color: var(--myskoda-error);
+}
+
+/* ---------- display (non-touch) mode: tighter ---------- */
+
+.mode-display .myskoda-name {
+  font-size: 20px;
+}
+
+.mode-display .myskoda-sections {
+  gap: 4px;
+}

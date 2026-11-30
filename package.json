@@ -1,0 +1,30 @@
+{
+  "name": "mmm-myskoda",
+  "version": "0.1.0",
+  "description": "MagicMirror² module for the official MyŠkoda Public API: vehicle status, and start/stop of the parking heater, ventilation and air conditioning from a touch screen.",
+  "main": "MMM-MySkoda.js",
+  "scripts": {
+    "test": "node --test test/**/*.test.js",
+    "lint": "eslint *.js scripts/*.js test/*.js",
+    "probe": "node scripts/probe.js"
+  },
+  "keywords": ["magicmirror", "skoda", "myskoda", "car", "parking heater", "webasto"],
+  "author": "Andreas Hagman <ajhagman@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AndreasHagman/MMM-MySkoda.git"
+  },
+  "bugs": {
+    "url": "https://github.com/AndreasHagman/MMM-MySkoda/issues"
+  },
+  "homepage": "https://github.com/AndreasHagman/MMM-MySkoda#readme",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.9.1",
+    "globals": "^17.9.0"
+  }
+}

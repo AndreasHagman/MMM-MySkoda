@@ -1,0 +1,36 @@
+{
+  "vehicle": {
+    "vin": "TMBJB9NY5RF999999",
+    "name": "Octavia",
+    "licensePlate": "EL 12345",
+    "renderUrl": "https://www.example.com/render.png",
+    "status": {
+      "overall": { "doorsLocked": "YES", "locked": "YES", "doors": "CLOSED", "windows": "CLOSED", "lights": "OFF", "reliableLockStatus": "LOCKED" },
+      "detail": { "sunroof": "UNSUPPORTED", "trunk": "CLOSED", "bonnet": "CLOSED" },
+      "carCapturedTimestamp": "2026-11-30T06:58:00Z"
+    },
+    "fuelStatus": {
+      "carType": "GASOLINE",
+      "totalRangeInKm": 520,
+      "primaryEngineRange": { "engineType": "GASOLINE", "currentFuelLevelInPercent": 64, "remainingRangeInKm": 520 },
+      "carCapturedTimestamp": "2026-11-30T06:58:00Z"
+    },
+    "odometer": { "mileageInKm": 48213, "carCapturedTimestamp": "2026-11-30T06:58:00Z" },
+    "parkingPosition": {
+      "state": "PARKED",
+      "gpsCoordinates": { "latitude": 59.91, "longitude": 10.75 },
+      "formattedAddress": "Storgata 1, 0155 Oslo, Norway"
+    },
+    "auxiliaryHeating": {
+      "state": "HEATING_AUXILIARY",
+      "startMode": "HEATING",
+      "durationInSeconds": 1200,
+      "carCapturedTimestamp": "2026-11-30T07:02:00Z"
+    },
+    "operations": [
+      { "name": "startAuxiliaryHeating", "vehicleDependentParameters": [{ "name": "startMode" }] },
+      { "name": "stopAuxiliaryHeating", "vehicleDependentParameters": [] }
+    ]
+  },
+  "errors": []
+}

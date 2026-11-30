@@ -1,0 +1,121 @@
+# MMM-MySkoda
+
+A [MagicMirror²](https://magicmirror.builders) module for the **official [MyŠkoda Public API](https://public.api.connect.skoda-auto.cz/docs)**.
+
+- **Status view** (all cars): range and fuel level, locked/unlocked, open doors/windows/trunk/bonnet/sunroof, lights, parking heater / air conditioning / ventilation state, window heating, odometer, parking position, and battery/charging for EVs and plug-in hybrids. A section appears only when your car reports that data.
+- **Touch panel** (`mode: "touch"`): start and stop the **parking heater** with a duration and *Heating / Ventilation*, styled after the app's "Parking heater" screen. Cars without a heater get air conditioning or ventilation instead, if they support it.
+- **Display mode** (`mode: "display"`): the same status view, read-only, for mirrors without a touch screen.
+
+The module reads the car's `operations` list from the API and only offers controls the car supports. It never sends parameters the car hasn't listed.
+
+> The MyŠkoda Public API is for **personal, non-commercial use only** (Škoda's terms). This module is a personal hobby project and is not affiliated with Škoda Auto.
+
+## Installation
+
+```bash
+cd ~/MagicMirror/modules
+git clone https://github.com/AndreasHagman/MMM-MySkoda.git
+```
+
+No `npm install` is needed to run it. The module has no runtime dependencies and uses Node 20+'s built-in `fetch`.
+
+## Getting an API key
+
+1. Update the MyŠkoda app (8.16 or newer).
+2. Create a key in the app: <https://go.skoda.eu/api-keys>. Select the vehicle(s) the key may access.
+3. Note the key, your **VIN** (17 characters, shown in the app and on the registration document), and your **S-PIN**. The S-PIN is required to start the parking heater.
+
+Keys **expire**. The module reads the `X-API-Key-Expires-At` header and shows a warning on the mirror `keyExpiryWarningDays` before that date. To renew, create or update the key in the app.
+
+## Configuration
+
+Keep secrets out of the browser with MagicMirror's built-in secret handling.
+
+`config/config.env` (git-ignored):
+
+```env
+SECRET_SKODA_API_KEY=your-key
+SECRET_SKODA_VIN=TMBJB9NY5RF999999
+SECRET_SKODA_SPIN=1234
+```
+
+`config/config.js`:
+
+```js
+let config = {
+  hideConfigSecrets: true, // the browser only sees **SECRET_…** placeholders
+  // …
+  modules: [
+    {
+      module: "MMM-MySkoda",
+      position: "top_right",
+      config: {
+        apiKey: "${SECRET_SKODA_API_KEY}",
+        vin: "${SECRET_SKODA_VIN}",
+        spin: "${SECRET_SKODA_SPIN}",
+        mode: "touch"
+      }
+    }
+  ]
+};
+```
+
+Plain strings also work, but then the key and S-PIN are visible to anything that can load the mirror page.
+
+| Option | Default | Description |
+|---|---|---|
+| `apiKey` | – | **Required.** MyŠkoda Public API key. |
+| `vin` | – | **Required.** Vehicle identification number. |
+| `spin` | – | S-PIN. Required for the parking heater; without it the Start button explains why it can't start. |
+| `mode` | `"touch"` | `"touch"` = status and controls, `"display"` = status only. |
+| `sections` | `["fuel","locks","climate","odometer","position","charging"]` | Which status sections to show, and in what order. |
+| `showLocation` | `true` | Show the parked address. Set to `false` to keep it off the mirror. |
+| `showPlate` | `true` | Show the licence plate under the name. |
+| `showImage` | `false` | Show Škoda's render of the car. |
+| `defaultDuration` | `20` | Initial heater duration in minutes. |
+| `minDuration` / `maxDuration` / `durationStep` | `10` / `60` / `10` | Limits and step size for the − / + buttons. |
+| `defaultClimateMode` | `"HEATING"` | `"HEATING"` or `"VENTILATION"`. |
+| `confirmStart` | `true` | Require a second tap ("Tap again to start") so you can't start the car by brushing the screen. |
+| `updateInterval` | `900000` (15 min) | Status polling interval. The minimum is 5 minutes. |
+| `reserveForCommands` | `4` | Requests per hour that automatic refreshes never use, kept free for Start/Stop. |
+| `commandRefreshDelays` | `[75000, 180000]` | When to check the car's state after a command. |
+| `keyExpiryWarningDays` | `14` | Show a warning this many days before the key expires. |
+| `staleAfter` | `21600000` (6 h) | Mark the "updated" time in orange when the car's data is older than this. |
+
+The language follows MagicMirror's global `language` setting. English (`en`) and Norwegian (`nb`) are included.
+
+## How it behaves
+
+- **Rate limit.** Škoda documents about **20 requests per hour** per key/vehicle (subject to change). The module counts its own requests, trusts the `RateLimit-*` headers, honours `Retry-After`, and keeps a reserve for commands. If you press refresh too often, the module tells you when you can refresh again instead of using up the quota.
+- **Commands are asynchronous.** The API accepts a command (`202`) but gives no way to track it. The module shows *Starting…* and checks the car's state after 75 s and again after 3 min. If the car still hasn't confirmed, a notice says so.
+- **"The vehicle is not accepting requests"** is the car itself refusing the request, for example because it is busy or its 12 V battery is low. It is not your quota, and the module shows the two cases differently.
+- **Missing data means unknown.** The API may leave out parts (`errors[]`). The module hides or dims them and never guesses "off" or "closed".
+- **Remaining time.** The API reports the heater's state but not when it was started. The countdown is therefore only shown for runs started from this mirror.
+- **Shared quota.** All browsers showing the mirror share one connection per VIN, so a second touch client doesn't double the API usage.
+
+## Checking what your car supports
+
+```bash
+cd modules/MMM-MySkoda
+MYSKODA_API_KEY=... MYSKODA_VIN=TMB... node scripts/probe.js
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:MYSKODA_API_KEY="..."; $env:MYSKODA_VIN="TMB..."; node scripts/probe.js
+```
+
+This uses one request and sends no commands. It prints the operations your car supports (e.g. `startAuxiliaryHeating [startMode]`) and the current climate state. Add `--raw` to print the full response, with the location hidden.
+
+## Development
+
+```bash
+npm install   # dev tools only (eslint)
+npm test      # node --test
+npm run lint
+```
+
+## License
+
+MIT
